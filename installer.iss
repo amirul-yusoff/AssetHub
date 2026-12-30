@@ -5,10 +5,12 @@
 ;    -> closes AssetHub, installs, reopens AssetHub automatically
 ;  Scheduled task "AssetHub\AutoScan" is created on every install/update,
 ;  removed on uninstall.
+;  Scheduled task "AssetHub\Agent" (check-in with JTKMS every hour): same.
 ; ==============================================================
 
 #define AppName "AssetHub"
 #define AppExe "AssetHub.exe"
+#define AgentExe "AssetHubAgent.exe"
 #define ProjectDir "C:\dev\AssetHub"
 #define AppExePath ProjectDir + "\publish\" + AppExe
 
@@ -56,6 +58,8 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 [Files]
 Source: "{#AppExePath}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#ProjectDir}\schedule_task.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#ProjectDir}\publish\agent\{#AgentExe}"; DestDir: "{app}"; Flags: ignoreversion restartreplace
+Source: "{#ProjectDir}\agent_task.ps1"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"
@@ -64,6 +68,9 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 [Run]
 ; Always create / refresh the automatic scan task (install + every update)
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\schedule_task.ps1"" -ExePath ""{app}\{#AppExe}"""; Flags: runhidden waituntilterminated; StatusMsg: "Creating automatic scan schedule..."
+
+; Always create / refresh the agent task (JTKMS check-in every hour)
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\agent_task.ps1"" -ExePath ""{app}\{#AgentExe}"""; Flags: runhidden waituntilterminated; StatusMsg: "Creating JTKMS check-in schedule..."
 
 ; A) Silent update (started by AssetHub "Check for Updates") -> always reopen AssetHub
 Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser skipifnotsilent
@@ -74,3 +81,15 @@ Filename: "{app}\{#AppExe}"; Description: "Open {#AppName} now"; Flags: nowait p
 [UninstallRun]
 ; Remove the scheduled task when uninstalling
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\schedule_task.ps1"" -Remove"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveAutoScan"
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\agent_task.ps1"" -Remove"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveAgent"
+Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM {#AgentExe}"; Flags: runhidden waituntilterminated; RunOnceId: "StopAgent"
+
+[Code]
+// The agent may be running at this moment: stop it so its file can be replaced
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Code: Integer;
+begin
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#AgentExe}', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Result := '';
+end;

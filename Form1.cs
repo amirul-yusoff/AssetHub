@@ -16,8 +16,8 @@ namespace AssetHub
     // =====================================================================
     //  AssetHub.exe  -  Asset Inventory System
     //
-    //  Dashboard  : this device (live), Device Health (last scan), Quick
-    //               Actions, Latest Activity, Update & Announcement
+    //  Dashboard  : This laptop (live), Laptop health (last scan), Recent activity
+    //  Look       : flat, same colours as JTKMS web - see THEME
     //  Servers    : ApiConfig.cs  (IsProduction = false -> local dev server only)
     //  Scan       : update_laptop_inventory.bat (v8) stored INSIDE this exe,
     //               run in "/auto /collect" mode -> JSON -> shown + sent to
@@ -42,26 +42,28 @@ namespace AssetHub
 
         private static readonly HttpClient http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
 
-        // ------------------------- THEME -------------------------
-        internal static readonly Color Accent      = Color.FromArgb(21, 101, 192);
-        internal static readonly Color AccentLight = Color.FromArgb(30, 136, 229);
-        internal static readonly Color AccentSoft  = Color.FromArgb(232, 241, 252);
-        internal static readonly Color Navy        = Color.FromArgb(12, 35, 72);
-        internal static readonly Color NavyDark    = Color.FromArgb(9, 26, 54);
-        internal static readonly Color ContentBg   = Color.FromArgb(240, 244, 249);
-        internal static readonly Color CardBorder  = Color.FromArgb(221, 228, 238);
-        internal static readonly Color Divider     = Color.FromArgb(234, 238, 244);
-        internal static readonly Color TextDark    = Color.FromArgb(24, 34, 52);
-        internal static readonly Color TextMuted   = Color.FromArgb(104, 116, 135);
-        internal static readonly Color OkGreen     = Color.FromArgb(34, 139, 58);
-        internal static readonly Color WarnOrange  = Color.FromArgb(217, 119, 6);
-        internal static readonly Color ErrRed      = Color.FromArgb(200, 40, 40);
+        // ------------------------- THEME (same colours as JTKMS web) -------------------------
+        internal static readonly Color Brand       = Color.FromArgb(26, 179, 148);    // JTKMS green: marks and bars
+        internal static readonly Color Accent      = Color.FromArgb(15, 125, 103);    // darker green: buttons and links
+        internal static readonly Color AccentSoft  = Color.FromArgb(232, 244, 241);
+        internal static readonly Color Side        = Color.FromArgb(47, 64, 80);      // JTKMS sidebar
+        internal static readonly Color SideActive  = Color.FromArgb(37, 51, 64);
+        internal static readonly Color SideText    = Color.FromArgb(214, 221, 228);
+        internal static readonly Color ContentBg   = Color.FromArgb(243, 243, 244);
+        internal static readonly Color HeadBg      = Color.FromArgb(245, 245, 246);
+        internal static readonly Color CardBorder  = Color.FromArgb(214, 217, 220);
+        internal static readonly Color Divider     = Color.FromArgb(231, 234, 236);
+        internal static readonly Color TextDark    = Color.FromArgb(34, 34, 34);
+        internal static readonly Color TextMuted   = Color.FromArgb(92, 96, 100);
+        internal static readonly Color OkGreen     = Color.FromArgb(24, 120, 60);
+        internal static readonly Color WarnOrange  = Color.FromArgb(176, 88, 0);
+        internal static readonly Color ErrRed      = Color.FromArgb(190, 35, 35);
 
         internal const string IconFont = "Segoe MDL2 Assets";
-        private static readonly Font FTitle   = new Font("Segoe UI Semibold", 12f);
-        private static readonly Font FBody    = new Font("Segoe UI", 10f);
-        private static readonly Font FBodyB   = new Font("Segoe UI Semibold", 10f);
-        private static readonly Font FSmall   = new Font("Segoe UI", 9f);
+        private static readonly Font FPage    = new Font("Segoe UI Semibold", 15f);
+        private static readonly Font FBody    = new Font("Segoe UI", 9.5f);
+        private static readonly Font FBodyB   = new Font("Segoe UI Semibold", 9.5f);
+        private static readonly Font FSmall   = new Font("Segoe UI", 8.75f);
 
         // ------------------------- STATE -------------------------
         private readonly Version currentVersion = Assembly.GetExecutingAssembly().GetName().Version ?? new Version(1, 0, 0);
@@ -90,44 +92,39 @@ namespace AssetHub
         private readonly ToolTip tip = new ToolTip { InitialDelay = 300 };
 
         // ------------------------- SHELL -------------------------
-        private HeaderBar header = new HeaderBar();
-        private SidebarPanel sidebar = new SidebarPanel();
+        private Panel sidebar = new Panel();
+        private SideBrand brand = new SideBrand();
+        private ConnectionLine connection = new ConnectionLine();
         private NavButton navDashboard = new NavButton();
         private NavButton navMyDevice = new NavButton();
         private NavButton navCheckUpdate = new NavButton();
         private NavButton navScan = new NavButton();
         private NavButton navActivity = new NavButton();
+        private NavButton navAgent = new NavButton();
+        private NavButton navClean = new NavButton();
         private Label lblVersion = new Label();
         private Panel contentHost = new Panel();
 
         // ------------------------- DASHBOARD -------------------------
         private Panel dashboardView = new Panel();
-        private Label lblWelcome = new Label();
-        private Label lblWelcomeSub = new Label();
-        private Label lblDate = new Label();
-        private Label lblTime = new Label();
-        private System.Windows.Forms.Timer clockTimer = new System.Windows.Forms.Timer { Interval = 15000 };
-
         private Label lblDeviceName = new Label();
         private Label lblDeviceModel = new Label();
-        private Pill pillReg = new Pill();
+        private Button btnDashScan = new Button();
+        private Button btnDashSync = new Button();
+        private Button btnDashUpdate = new Button();
+
+        private Panel noticeHost = new Panel();      // only visible when there is something to tell
+        private Label lblNotice = new Label();
+
         private readonly Dictionary<string, Label> deviceValues = new Dictionary<string, Label>();
-
-        private ScoreRing scoreRing = new ScoreRing();
-        private Label lblLastScan = new Label();
-        private readonly List<(Label Icon, Label Text)> healthChecks = new List<(Label, Label)>();
-
-        private ActionTile tileUpdate = new ActionTile();
-        private ActionTile tileScan = new ActionTile();
-        private ActionTile tileSync = new ActionTile();
-        private ActionTile tileDevice = new ActionTile();
-
+        private Label lblScoreBig = new Label();
+        private Label lblScoreGrade = new Label();
+        private readonly Dictionary<string, ScoreLine> scoreLines = new Dictionary<string, ScoreLine>();
+        private readonly Dictionary<string, Label> healthValues = new Dictionary<string, Label>();
         private Panel activityList = new Panel();
-        private Label lblAnnTitle = new Label();
-        private Label lblAnnBody = new Label();
 
         // ------------------------- TABLE PAGE -------------------------
-        private RoundedPanel pageCard = new RoundedPanel();
+        private Box pageCard = new Box();
         private Panel mainPanel = new Panel();
         private Label lblMainTitle = new Label();
         private Label lblScore = new Label();
@@ -135,6 +132,8 @@ namespace AssetHub
         private Panel bottomBar = new Panel();
         private Label lblStatus = new Label();
         private Button btnSend = new Button();
+        private Button btnClearTemp = new Button();
+        private Button btnDiskCleanup = new Button();
 
         // Loading screen
         private Panel loadingPanel = new Panel();
@@ -221,10 +220,10 @@ namespace AssetHub
             this.AutoScaleMode = AutoScaleMode.None;
             scale = this.DeviceDpi / 96f;
 
-            this.Text = "AssetHub – Asset Inventory System";
+            this.Text = "AssetHub - Asset Inventory System";
             var wa = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1366, 768);
-            this.Size = new Size(Math.Min(P(1200), wa.Width - 20), Math.Min(P(860), wa.Height - 20));
-            this.MinimumSize = new Size(Math.Min(P(980), wa.Width - 20), Math.Min(P(600), wa.Height - 20));
+            this.Size = new Size(Math.Min(P(1080), wa.Width - 20), Math.Min(P(760), wa.Height - 20));
+            this.MinimumSize = new Size(Math.Min(P(900), wa.Width - 20), Math.Min(P(600), wa.Height - 20));
             this.StartPosition = FormStartPosition.CenterScreen;
             this.Font = FBody;
             this.BackColor = ContentBg;
@@ -240,13 +239,11 @@ namespace AssetHub
             }
             catch { }
 
-            BuildHeader();
             BuildSidebar();
             BuildContent();
 
             this.Controls.Add(contentHost);
             this.Controls.Add(sidebar);
-            this.Controls.Add(header);
             DisableMnemonics(this);   // so "&" shows as "&", not as an underline
 
             LoadLastResult();
@@ -268,9 +265,6 @@ namespace AssetHub
                 }
 
                 ShowDashboard();
-                clockTimer.Tick += (s2, e2) => UpdateClock();
-                clockTimer.Start();
-
                 await CheckUpdate(silent: true);   // background check; also sets the connection status
             };
 
@@ -296,16 +290,8 @@ namespace AssetHub
         }
 
         // =====================================================================
-        //  HEADER + SIDEBAR
+        //  SIDEBAR
         // =====================================================================
-        private void BuildHeader()
-        {
-            header.Dock = DockStyle.Top;
-            header.Height = P(64);
-            header.SidebarWidth = P(232);
-            header.Logo = LoadLogo();   // AssetHub.ico from inside the exe
-        }
-
         // Loads AssetHub.ico (embedded) at the best quality available
         private static Image? LoadLogo()
         {
@@ -326,51 +312,50 @@ namespace AssetHub
         private void BuildSidebar()
         {
             sidebar.Dock = DockStyle.Left;
-            sidebar.Width = P(232);
-            sidebar.Padding = Pd(12, 16, 12, 8);
+            sidebar.Width = P(208);
+            sidebar.BackColor = Side;
+
+            brand.Dock = DockStyle.Top;
+            brand.Height = P(72);
+            brand.BackColor = Side;
+            brand.Logo = LoadLogo();   // AssetHub.ico from inside the exe
 
             SetupNav(navDashboard,   "\uE80F", "Dashboard",          () => ShowDashboard());
             SetupNav(navMyDevice,    "\uE7F8", "My Device",          () => ShowMyDevice());
-            SetupNav(navCheckUpdate, "\uE896", "Check for Updates",  async () => await CheckUpdate());
             SetupNav(navScan,        "\uE721", "Scan Laptop",        async () => await ScanLaptop());
+            SetupNav(navCheckUpdate, "\uE896", "Check for Updates",  async () => await CheckUpdate());
+            SetupNav(navClean,       "\uE74D", "Clean Up",           async () => await ShowCleanUp());
             SetupNav(navActivity,    "\uE81C", "Activity & History", () => ShowActivityPage());
+            SetupNav(navAgent,       "\uE968", "Agent Status",       () => ShowAgentStatus());
 
-            lblVersion.Text = $"Version {currentVersion.ToString(3)}" + (ApiConfig.IsProduction ? "" : "   ·   LOCAL");
+            lblVersion.Text = $"Version {currentVersion.ToString(3)}";
             lblVersion.Dock = DockStyle.Bottom;
-            lblVersion.Height = P(36);
+            lblVersion.Height = P(30);
             lblVersion.Font = FSmall;
-            lblVersion.ForeColor = Color.FromArgb(150, 170, 200);
-            lblVersion.BackColor = Color.Transparent;
-            lblVersion.Padding = Pd(12, 0, 0, 0);
+            lblVersion.ForeColor = SideText;
+            lblVersion.BackColor = Side;
+            lblVersion.Padding = Pd(15, 0, 0, 8);
             lblVersion.TextAlign = ContentAlignment.MiddleLeft;
 
-            var section = new Label
-            {
-                Text = "MENU",
-                Dock = DockStyle.Top,
-                Height = P(26),
-                Font = new Font("Segoe UI Semibold", 8.5f),
-                ForeColor = Color.FromArgb(130, 152, 186),
-                BackColor = Color.Transparent,
-                Padding = Pd(12, 0, 0, 4),
-                TextAlign = ContentAlignment.BottomLeft
-            };
+            connection.Dock = DockStyle.Bottom;
+            connection.Height = P(24);
+            connection.BackColor = Side;
 
-            // Small "Scanning... 45%" box at the bottom of the sidebar (click = open scan page)
+            // "Scanning laptop 45%" at the bottom of the sidebar (click = open scan page)
             scanIndicator.Dock = DockStyle.Bottom;
             scanIndicator.Height = P(58);
+            scanIndicator.BackColor = SideActive;
             scanIndicator.Visible = false;
             scanIndicator.Click += (s, e) => { if (!busy) ShowScanPage(); };
             scanIndicatorHide.Tick += (s, e) => { scanIndicatorHide.Stop(); if (!scanning) scanIndicator.Visible = false; };
 
-            sidebar.Controls.Add(scanIndicator);   // added before lblVersion -> sits just above it
+            // Docking: the control added LAST is placed first
+            sidebar.Controls.Add(scanIndicator);
+            sidebar.Controls.Add(connection);
             sidebar.Controls.Add(lblVersion);
-            foreach (var n in new[] { navActivity, navScan, navCheckUpdate, navMyDevice, navDashboard })
-            {
+            foreach (var n in new[] { navAgent, navActivity, navClean, navCheckUpdate, navScan, navMyDevice, navDashboard })
                 sidebar.Controls.Add(n);
-                sidebar.Controls.Add(new Panel { Dock = DockStyle.Top, Height = P(4), BackColor = Color.Transparent });
-            }
-            sidebar.Controls.Add(section);
+            sidebar.Controls.Add(brand);
         }
 
         private void SetupNav(NavButton b, string glyph, string text, Action onClick)
@@ -378,24 +363,36 @@ namespace AssetHub
             b.Glyph = glyph;
             b.Text = text;
             b.Dock = DockStyle.Top;
-            b.Height = P(42);
+            b.Height = P(40);
+            b.BackColor = Side;
             b.Click += (s, e) => { if (!busy) onClick(); };
         }
 
         private void SetActiveMenu(NavButton? active)
         {
-            foreach (var n in new[] { navDashboard, navMyDevice, navCheckUpdate, navScan, navActivity })
+            foreach (var n in new[] { navDashboard, navMyDevice, navCheckUpdate, navScan, navActivity, navAgent, navClean })
                 n.Active = (n == active);
         }
 
         private void SetBusy(bool value)
         {
             busy = value;
-            foreach (Control c in new Control[] { navDashboard, navMyDevice, navCheckUpdate, navScan, navActivity,
-                                                  tileUpdate, tileScan, tileSync, tileDevice })
-                c.Enabled = !value;
+            // Menu and buttons are NOT greyed out here (it made the whole app look dim).
+            // Their click handlers already ignore clicks while busy.
             this.Cursor = value ? Cursors.AppStarting : Cursors.Default;
             UpdateScanControls();
+        }
+
+        // The speed test uses all CPU cores. Give the window priority over it while a scan runs,
+        // otherwise pages can stay half drawn. (The scan itself keeps normal priority.)
+        private static void SetWindowPriority(bool high)
+        {
+            try
+            {
+                using var me = Process.GetCurrentProcess();
+                me.PriorityClass = high ? ProcessPriorityClass.AboveNormal : ProcessPriorityClass.Normal;
+            }
+            catch { }
         }
 
         // While a scan runs: Sync / Send Again are disabled, everything else works
@@ -403,17 +400,16 @@ namespace AssetHub
         {
             if (scanning)
             {
-                tileSync.Enabled = false;
+                btnDashSync.Enabled = false;
                 btnSend.Enabled = false;
-                tileScan.SubText = "Scanning... click to view";
+                btnDashScan.Text = "View Scan";
             }
             else
             {
-                tileSync.Enabled = !busy;
+                btnDashSync.Enabled = true;
                 btnSend.Enabled = true;
-                tileScan.SubText = "Health check, about 1 min";
+                btnDashScan.Text = "Scan Laptop";
             }
-            tileScan.Invalidate();
         }
 
         // =====================================================================
@@ -423,7 +419,7 @@ namespace AssetHub
         {
             contentHost.Dock = DockStyle.Fill;
             contentHost.BackColor = ContentBg;
-            contentHost.Padding = Pd(20, 18, 20, 18);
+            contentHost.Padding = Pd(20, 14, 20, 16);
 
             BuildDashboard();
             BuildPageView();
@@ -432,37 +428,44 @@ namespace AssetHub
             contentHost.Controls.Add(pageCard);
         }
 
-        private RoundedPanel NewCard(int padL = 18, int padT = 14, int padR = 18, int padB = 14)
+        // White box with a grey title bar, like the boxes in JTKMS
+        private Box NewBox(string title, Control body, Control? right = null)
         {
-            return new RoundedPanel
-            {
-                Dock = DockStyle.Fill,
-                BackColor = ContentBg,
-                FillColor = Color.White,
-                BorderColor = CardBorder,
-                Radius = P(10),
-                Padding = Pd(padL, padT, padR, padB),
-                Margin = new Padding(0)
-            };
+            var box = new Box { Dock = DockStyle.Fill, BackColor = Color.White, Padding = new Padding(1), Margin = new Padding(0) };
+            var head = new Panel { Dock = DockStyle.Top, Height = P(34), BackColor = HeadBg };
+            head.Paint += (s, e) => { using var p = new Pen(Divider); e.Graphics.DrawLine(p, 0, head.Height - 1, head.Width, head.Height - 1); };
+            head.Controls.Add(new Label { Text = title, Dock = DockStyle.Fill, Font = FBodyB, ForeColor = TextDark, BackColor = HeadBg, TextAlign = ContentAlignment.MiddleLeft, Padding = Pd(12, 0, 0, 1) });
+            if (right != null) { right.Dock = DockStyle.Right; right.BackColor = HeadBg; head.Controls.Add(right); }
+            body.Dock = DockStyle.Fill;
+            box.Controls.Add(body);
+            box.Controls.Add(head);
+            return box;
         }
 
-        // Card title row: small blue icon + title, with a divider under it
-        private Panel CardHeader(string glyph, string text)
+        // One "name ....... value" line with a thin line under it
+        private Panel InfoRow(string name, int nameWidth, out Label value)
         {
-            var row = new Panel { Dock = DockStyle.Top, Height = P(34), BackColor = Color.White };
+            var row = new Panel { Dock = DockStyle.Top, Height = P(30), BackColor = Color.White };
             row.Paint += (s, e) => { using var p = new Pen(Divider); e.Graphics.DrawLine(p, 0, row.Height - 1, row.Width, row.Height - 1); };
-            var title = new Label { Text = text, Dock = DockStyle.Fill, Font = FTitle, ForeColor = TextDark, TextAlign = ContentAlignment.MiddleLeft, BackColor = Color.White, Padding = Pd(0, 0, 0, 6) };
-            var icon = new Label { Text = glyph, Dock = DockStyle.Left, Width = P(28), Font = new Font(IconFont, 12f), ForeColor = AccentLight, TextAlign = ContentAlignment.MiddleLeft, BackColor = Color.White, Padding = Pd(0, 0, 0, 6) };
-            row.Controls.Add(title);
-            row.Controls.Add(icon);
+            value = new Label { Text = "-", Dock = DockStyle.Fill, Font = FBody, ForeColor = TextDark, BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
+            row.Controls.Add(value);
+            row.Controls.Add(new Label { Text = name, Dock = DockStyle.Left, Width = P(nameWidth), Font = FBody, ForeColor = TextMuted, BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleLeft });
             return row;
         }
 
-        private Label Lbl(string text, Font font, Color color, DockStyle dock, int height = 0, ContentAlignment align = ContentAlignment.MiddleLeft)
+        private void SetupButton(Button b, string text, int width, bool primary, Action onClick)
         {
-            var l = new Label { Text = text, Font = font, ForeColor = color, Dock = dock, TextAlign = align, AutoEllipsis = true, BackColor = Color.White };
-            if (height > 0) l.Height = P(height);
-            return l;
+            b.Text = text;
+            b.Size = new Size(P(width), P(32));
+            b.Margin = new Padding(P(8), 0, 0, 0);
+            b.Font = FBody;
+            b.FlatStyle = FlatStyle.Flat;
+            b.FlatAppearance.BorderSize = 1;
+            b.FlatAppearance.BorderColor = primary ? Accent : Color.FromArgb(190, 195, 200);
+            b.BackColor = primary ? Accent : Color.White;
+            b.ForeColor = primary ? Color.White : TextDark;
+            b.UseVisualStyleBackColor = false;
+            b.Click += (s, e) => { if (!busy) onClick(); };
         }
 
         private void BuildDashboard()
@@ -471,290 +474,155 @@ namespace AssetHub
             dashboardView.BackColor = ContentBg;
             dashboardView.AutoScroll = true;
 
-            int[] rows = { 86, 252, 112, 230 };
-            int gap = 16;
+            // Two boxes side by side
+            var boxes = new TableLayoutPanel { Dock = DockStyle.Top, Height = P(318), ColumnCount = 2, RowCount = 1, BackColor = ContentBg, Margin = new Padding(0), Padding = new Padding(0) };
+            boxes.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 57));
+            boxes.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 43));
+            boxes.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            Control left = BuildDeviceBox(), right = BuildHealthBox();
+            left.Margin = new Padding(0, 0, P(7), 0);
+            right.Margin = new Padding(P(7), 0, 0, 0);
+            boxes.Controls.Add(left, 0, 0);
+            boxes.Controls.Add(right, 1, 0);
 
-            var layout = new TableLayoutPanel
-            {
-                Dock = DockStyle.Top,
-                ColumnCount = 1,
-                RowCount = rows.Length,
-                BackColor = ContentBg,
-                Margin = new Padding(0),
-                Padding = new Padding(0),
-                Height = P(rows.Sum() + gap * (rows.Length - 1))
-            };
-            for (int i = 0; i < rows.Length; i++)
-                layout.RowStyles.Add(new RowStyle(SizeType.Absolute, P(rows[i] + (i < rows.Length - 1 ? gap : 0))));
-
-            layout.Controls.Add(Gap(BuildWelcomeCard(), gap), 0, 0);
-            layout.Controls.Add(Gap(TwoColumns(BuildDeviceCard(), BuildHealthCard(), 62), gap), 0, 1);
-            layout.Controls.Add(Gap(BuildQuickActionsCard(), gap), 0, 2);
-            layout.Controls.Add(Gap(TwoColumns(BuildActivityCard(), BuildAnnouncementCard(), 58), 0), 0, 3);
-
-            dashboardView.Controls.Add(layout);
+            // Docking: the control added LAST is placed first
+            dashboardView.Controls.Add(BuildActivityBox());
+            dashboardView.Controls.Add(boxes);
+            dashboardView.Controls.Add(BuildNotice());
+            dashboardView.Controls.Add(BuildTitleRow());
         }
 
-        private Control Gap(Control c, int bottom)
+        // ---------- Computer name + buttons ----------
+        private Control BuildTitleRow()
         {
-            var host = new Panel { Dock = DockStyle.Fill, BackColor = ContentBg, Padding = new Padding(0, 0, 0, P(bottom)), Margin = new Padding(0) };
-            c.Dock = DockStyle.Fill;
-            host.Controls.Add(c);
-            return host;
-        }
+            var row = new Panel { Dock = DockStyle.Top, Height = P(64), BackColor = ContentBg };
 
-        private Control TwoColumns(Control left, Control right, int leftPercent)
-        {
-            var t = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, BackColor = ContentBg, Margin = new Padding(0) };
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, leftPercent));
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100 - leftPercent));
-            t.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            left.Margin = new Padding(0, 0, P(8), 0);
-            right.Margin = new Padding(P(8), 0, 0, 0);
-            t.Controls.Add(left, 0, 0);
-            t.Controls.Add(right, 1, 0);
-            return t;
-        }
-
-        // ---------- Welcome ----------
-        private Control BuildWelcomeCard()
-        {
-            var card = NewCard(18, 12, 18, 12);
-
-            var avatar = new CircleIcon { Glyph = "\uE77B", Size = new Size(P(48), P(48)), BackColor = Color.White };
-            var avatarHost = new Panel { Dock = DockStyle.Left, Width = P(64), BackColor = Color.White };
-            avatarHost.Resize += (s, e) => avatar.Location = new Point(0, (avatarHost.Height - avatar.Height) / 2);
-            avatarHost.Controls.Add(avatar);
-
-            var textHost = new Panel { Dock = DockStyle.Fill, BackColor = Color.White };
-            lblWelcome.Font = new Font("Segoe UI Semibold", 15f);
-            lblWelcome.ForeColor = TextDark;
-            lblWelcome.BackColor = Color.White;
-            lblWelcome.Dock = DockStyle.Top;
-            lblWelcome.Height = P(34);
-            lblWelcome.TextAlign = ContentAlignment.BottomLeft;
-            lblWelcome.AutoEllipsis = true;
-            lblWelcomeSub.Font = FBody;
-            lblWelcomeSub.ForeColor = TextMuted;
-            lblWelcomeSub.BackColor = Color.White;
-            lblWelcomeSub.Dock = DockStyle.Top;
-            lblWelcomeSub.Height = P(24);
-            lblWelcomeSub.AutoEllipsis = true;
-            textHost.Controls.Add(lblWelcomeSub);
-            textHost.Controls.Add(lblWelcome);
-
-            var dateHost = new Panel { Dock = DockStyle.Right, Width = P(200), BackColor = Color.White };
-            lblDate.Font = FBody; lblDate.ForeColor = TextMuted; lblDate.BackColor = Color.White;
-            lblDate.Dock = DockStyle.Top; lblDate.Height = P(26); lblDate.TextAlign = ContentAlignment.BottomRight;
-            lblTime.Font = new Font("Segoe UI Semibold", 15f); lblTime.ForeColor = TextDark; lblTime.BackColor = Color.White;
-            lblTime.Dock = DockStyle.Top; lblTime.Height = P(32); lblTime.TextAlign = ContentAlignment.MiddleRight;
-            dateHost.Controls.Add(lblTime);
-            dateHost.Controls.Add(lblDate);
-
-            card.Controls.Add(textHost);
-            card.Controls.Add(dateHost);
-            card.Controls.Add(avatarHost);
-            return card;
-        }
-
-        // ---------- This device ----------
-        private Control BuildDeviceCard()
-        {
-            var card = NewCard(16, 14, 18, 14);
-
-            // Left: device picture + registration pill
-            var picHost = new Panel { Dock = DockStyle.Left, Width = P(170), BackColor = Color.White, Padding = Pd(0, 0, 16, 0) };
-            var pic = new RoundedPanel { Dock = DockStyle.Fill, BackColor = Color.White, FillColor = Color.FromArgb(245, 248, 252), BorderColor = Divider, Radius = P(10), Padding = Pd(8, 8, 8, 12) };
-            var laptop = new Label { Text = "\uE7F8", Font = new Font(IconFont, 46f), ForeColor = Accent, BackColor = Color.FromArgb(245, 248, 252), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter };
-            pillReg.Dock = DockStyle.Bottom;
-            pillReg.Height = P(28);
-            pillReg.BackColor = Color.FromArgb(245, 248, 252);
-            pic.Controls.Add(laptop);
-            pic.Controls.Add(pillReg);
-            picHost.Controls.Add(pic);
-
-            // Right: name, model, spec rows
-            var info = new Panel { Dock = DockStyle.Fill, BackColor = Color.White };
-            lblDeviceName.Font = new Font("Segoe UI Semibold", 14f); lblDeviceName.ForeColor = TextDark; lblDeviceName.BackColor = Color.White;
+            lblDeviceName.Font = FPage; lblDeviceName.ForeColor = TextDark; lblDeviceName.BackColor = ContentBg;
             lblDeviceName.Dock = DockStyle.Top; lblDeviceName.Height = P(30); lblDeviceName.AutoEllipsis = true;
-            lblDeviceModel.Font = FBody; lblDeviceModel.ForeColor = Accent; lblDeviceModel.BackColor = Color.White;
-            lblDeviceModel.Dock = DockStyle.Top; lblDeviceModel.Height = P(24); lblDeviceModel.AutoEllipsis = true;
+            lblDeviceName.TextAlign = ContentAlignment.MiddleLeft;
+            lblDeviceModel.Font = FBody; lblDeviceModel.ForeColor = TextMuted; lblDeviceModel.BackColor = ContentBg;
+            lblDeviceModel.Dock = DockStyle.Top; lblDeviceModel.Height = P(22); lblDeviceModel.AutoEllipsis = true;
+            var text = new Panel { Dock = DockStyle.Fill, BackColor = ContentBg };
+            text.Controls.Add(lblDeviceModel);
+            text.Controls.Add(lblDeviceName);
 
-            var rows = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, BackColor = Color.White, Padding = Pd(0, 8, 0, 0) };
-            rows.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, P(26)));
-            rows.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, P(76)));
-            rows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            SetupButton(btnDashScan,   "Scan Laptop",       112, true,  async () => await ScanLaptop());
+            SetupButton(btnDashSync,   "Sync to JTKMS",     116, false, async () => await SyncNow());
+            SetupButton(btnDashUpdate, "Check for Updates", 134, false, async () => await CheckUpdate());
+            var buttons = new FlowLayoutPanel { Dock = DockStyle.Right, Width = P(392), FlowDirection = FlowDirection.RightToLeft, WrapContents = false, BackColor = ContentBg, Padding = Pd(0, 9, 0, 0) };
+            buttons.Controls.Add(btnDashScan);
+            buttons.Controls.Add(btnDashSync);
+            buttons.Controls.Add(btnDashUpdate);
 
-            var items = new (string Key, string Glyph, string Label)[]
+            row.Controls.Add(text);
+            row.Controls.Add(buttons);
+            return row;
+        }
+
+        // ---------- Update message (hidden when there is nothing to say) ----------
+        private Control BuildNotice()
+        {
+            noticeHost.Dock = DockStyle.Top;
+            noticeHost.Height = P(48);
+            noticeHost.BackColor = ContentBg;
+            noticeHost.Padding = Pd(0, 0, 0, 12);
+            noticeHost.Visible = false;
+
+            lblNotice.Dock = DockStyle.Fill;
+            lblNotice.Font = FBody;
+            lblNotice.ForeColor = Color.FromArgb(102, 77, 3);
+            lblNotice.BackColor = Color.FromArgb(255, 243, 205);
+            lblNotice.TextAlign = ContentAlignment.MiddleLeft;
+            lblNotice.Padding = Pd(12, 0, 12, 0);
+            lblNotice.AutoEllipsis = true;
+            noticeHost.Controls.Add(lblNotice);
+            return noticeHost;
+        }
+
+        // ---------- This laptop ----------
+        private Control BuildDeviceBox()
+        {
+            var body = new Panel { BackColor = Color.White, Padding = Pd(12, 4, 12, 0) };
+            var items = new (string Key, string Name)[]
             {
-                ("os",      "\uE770", "OS"),
-                ("cpu",     "\uE9D9", "Processor"),
-                ("ram",     "\uE7F4", "Memory"),
-                ("storage", "\uEDA2", "Storage"),
-                ("network", "\uE701", "Network"),
-                ("user",    "\uE77B", "User"),
+                ("os", "Windows"), ("cpu", "Processor"), ("ram", "Memory"), ("storage", "Storage"), ("network", "Network"),
+                ("user", "User"), ("serial", "Serial number"), ("jtkms", "JTKMS"), ("version", "AssetHub"),
             };
-            rows.RowCount = items.Length;
-            for (int i = 0; i < items.Length; i++)
+            for (int i = items.Length - 1; i >= 0; i--)
             {
-                rows.RowStyles.Add(new RowStyle(SizeType.Absolute, P(26)));
-                rows.Controls.Add(new Label { Text = items[i].Glyph, Font = new Font(IconFont, 10.5f), ForeColor = TextMuted, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, BackColor = Color.White }, 0, i);
-                rows.Controls.Add(new Label { Text = items[i].Label, Font = FBody, ForeColor = TextMuted, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, BackColor = Color.White }, 1, i);
-                var v = new Label { Text = "-", Font = FBodyB, ForeColor = TextDark, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, BackColor = Color.White };
-                rows.Controls.Add(v, 2, i);
+                body.Controls.Add(InfoRow(items[i].Name, 112, out Label v));
                 deviceValues[items[i].Key] = v;
             }
-
-            info.Controls.Add(rows);
-            info.Controls.Add(lblDeviceModel);
-            info.Controls.Add(lblDeviceName);
-
-            card.Controls.Add(info);
-            card.Controls.Add(picHost);
-            return card;
+            return NewBox("This laptop", body);
         }
 
-        // ---------- Device health ----------
-        private Control BuildHealthCard()
+        // ---------- Laptop health ----------
+        private Control BuildHealthBox()
         {
-            var card = NewCard(18, 10, 18, 12);
-            var head = CardHeader("\uE95E", "Device Health");
+            var body = new Panel { BackColor = Color.White, Padding = Pd(12, 6, 12, 0) };
 
-            var body = new Panel { Dock = DockStyle.Fill, BackColor = Color.White, Padding = Pd(0, 8, 0, 0) };
-            scoreRing.Dock = DockStyle.Left;
-            scoreRing.Width = P(150);
-            scoreRing.BackColor = Color.White;
-
-            var checks = new Panel { Dock = DockStyle.Fill, BackColor = Color.White, Padding = Pd(12, 10, 0, 0) };
-            lblLastScan.Dock = DockStyle.Bottom;
-            lblLastScan.Height = P(22);
-            lblLastScan.Font = FSmall;
-            lblLastScan.ForeColor = TextMuted;
-            lblLastScan.BackColor = Color.White;
-            lblLastScan.AutoEllipsis = true;
-            checks.Controls.Add(lblLastScan);
-
-            for (int i = 3; i >= 0; i--)
+            var checks = new (string Key, string Name)[] { ("windows", "Windows update"), ("antivirus", "Antivirus"), ("disk", "Disk space"), ("restart", "Last restart") };
+            for (int i = checks.Length - 1; i >= 0; i--)
             {
-                var row = new Panel { Dock = DockStyle.Top, Height = P(32), BackColor = Color.White };
-                var ic = new Label { Text = "\uE9CE", Font = new Font(IconFont, 12f), ForeColor = Color.Silver, Dock = DockStyle.Left, Width = P(26), TextAlign = ContentAlignment.MiddleLeft, BackColor = Color.White };
-                var tx = new Label { Text = "-", Font = FBody, ForeColor = TextDark, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, BackColor = Color.White };
-                row.Controls.Add(tx);
-                row.Controls.Add(ic);
-                checks.Controls.Add(row);
-                healthChecks.Insert(0, (ic, tx));
+                body.Controls.Add(InfoRow(checks[i].Name, 106, out Label v));
+                healthValues[checks[i].Key] = v;
             }
 
-            body.Controls.Add(checks);
-            body.Controls.Add(scoreRing);
-            card.Controls.Add(body);
-            card.Controls.Add(head);
-            return card;
-        }
-
-        // ---------- Quick actions ----------
-        private Control BuildQuickActionsCard()
-        {
-            var card = NewCard(18, 10, 18, 14);
-            var head = CardHeader("\uE945", "Quick Actions");
-
-            var tiles = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1, BackColor = Color.White, Padding = Pd(0, 12, 0, 0) };
-            for (int i = 0; i < 4; i++) tiles.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
-            tiles.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-
-            SetupTile(tileUpdate, "\uE895", "Check for Updates", "Get the latest AssetHub", true,  async () => await CheckUpdate());
-            SetupTile(tileScan,   "\uE721", "Scan Laptop",       "Health check, about 1 min", false, async () => await ScanLaptop());
-            SetupTile(tileSync,   "\uE898", "Sync to JTKMS",     "Send last result again",  false, async () => await SyncNow());
-            SetupTile(tileDevice, "\uE7F8", "My Device",         "Full specification",      false, () => ShowMyDevice());
-
-            var list = new[] { tileUpdate, tileScan, tileSync, tileDevice };
-            for (int i = 0; i < list.Length; i++)
+            body.Controls.Add(new Panel { Dock = DockStyle.Top, Height = P(8), BackColor = Color.White });
+            var parts = new (string Key, string Name, int Max)[] { ("score_hardware", "Hardware", 30), ("score_performance", "Performance", 40), ("score_health", "Condition", 30) };
+            for (int i = parts.Length - 1; i >= 0; i--)
             {
-                list[i].Margin = new Padding(i == 0 ? 0 : P(6), 0, i == list.Length - 1 ? 0 : P(6), 0);
-                tiles.Controls.Add(list[i], i, 0);
+                var line = new ScoreLine { Dock = DockStyle.Top, Height = P(26), BackColor = Color.White, Font = FBody, Text = parts[i].Name, Max = parts[i].Max };
+                body.Controls.Add(line);
+                scoreLines[parts[i].Key] = line;
             }
 
-            card.Controls.Add(tiles);
-            card.Controls.Add(head);
-            return card;
+            var top = new Panel { Dock = DockStyle.Top, Height = P(52), BackColor = Color.White };
+            lblScoreBig.Dock = DockStyle.Left; lblScoreBig.Width = P(76); lblScoreBig.Font = new Font("Segoe UI", 26f);
+            lblScoreBig.TextAlign = ContentAlignment.MiddleLeft; lblScoreBig.BackColor = Color.White;
+            lblScoreGrade.Dock = DockStyle.Fill; lblScoreGrade.Font = FBody; lblScoreGrade.ForeColor = TextMuted;
+            lblScoreGrade.TextAlign = ContentAlignment.MiddleLeft; lblScoreGrade.BackColor = Color.White;
+            top.Controls.Add(lblScoreGrade);
+            top.Controls.Add(lblScoreBig);
+            body.Controls.Add(top);
+            return NewBox("Laptop health", body);
         }
 
-        private void SetupTile(ActionTile t, string glyph, string title, string sub, bool primary, Action onClick)
+        // ---------- Recent activity ----------
+        private Control BuildActivityBox()
         {
-            t.Glyph = glyph;
-            t.Text = title;
-            t.SubText = sub;
-            t.Primary = primary;
-            t.Dock = DockStyle.Fill;
-            t.BackColor = Color.White;
-            t.Click += (s, e) => { if (!busy) onClick(); };
-        }
-
-        // ---------- Latest activity ----------
-        private Control BuildActivityCard()
-        {
-            var card = NewCard(18, 10, 18, 10);
-            var head = CardHeader("\uE81C", "Latest Activity");
-
-            var viewAll = new LinkLabel { Text = "View all", Dock = DockStyle.Right, Width = P(70), TextAlign = ContentAlignment.MiddleRight, LinkColor = AccentLight, ActiveLinkColor = Accent, LinkBehavior = LinkBehavior.HoverUnderline, BackColor = Color.White, Font = FSmall, Padding = Pd(0, 0, 0, 6) };
+            var viewAll = new LinkLabel { Text = "View all", Width = P(74), TextAlign = ContentAlignment.MiddleCenter, LinkColor = Accent, ActiveLinkColor = TextDark, LinkBehavior = LinkBehavior.HoverUnderline, Font = FBody };
             viewAll.LinkClicked += (s, e) => { if (!busy) ShowActivityPage(); };
-            head.Controls.Add(viewAll);   // title stays first in z-order, so it fills the remaining space
 
-            activityList.Dock = DockStyle.Fill;
             activityList.BackColor = Color.White;
-            activityList.Padding = Pd(0, 4, 0, 0);
-            card.Controls.Add(activityList);
-            card.Controls.Add(head);
-            return card;
-        }
+            activityList.Padding = Pd(12, 4, 12, 0);
 
-        // ---------- Update & announcement ----------
-        private Control BuildAnnouncementCard()
-        {
-            var card = NewCard(18, 10, 18, 14);
-            var head = CardHeader("\uE789", "Update & Announcement");
-
-            var host = new Panel { Dock = DockStyle.Fill, BackColor = Color.White, Padding = Pd(0, 12, 0, 0) };
-            var box = new RoundedPanel { Dock = DockStyle.Fill, BackColor = Color.White, FillColor = AccentSoft, BorderWidth = 0, Radius = P(8), Padding = Pd(14, 10, 14, 10) };
-
-            lblAnnTitle.Dock = DockStyle.Top; lblAnnTitle.Height = P(26);
-            lblAnnTitle.Font = FBodyB; lblAnnTitle.ForeColor = TextDark; lblAnnTitle.BackColor = AccentSoft; lblAnnTitle.AutoEllipsis = true;
-            lblAnnBody.Dock = DockStyle.Fill;
-            lblAnnBody.Font = FBody; lblAnnBody.ForeColor = TextDark; lblAnnBody.BackColor = AccentSoft;
-
-            box.Controls.Add(lblAnnBody);
-            box.Controls.Add(lblAnnTitle);
-            host.Controls.Add(box);
-
-            card.Controls.Add(host);
-            card.Controls.Add(head);
-            return card;
+            var host = new Panel { Dock = DockStyle.Top, Height = P(14 + 34 + 192), BackColor = ContentBg, Padding = Pd(0, 14, 0, 0) };
+            host.Controls.Add(NewBox("Recent activity", activityList, viewAll));
+            return host;
         }
 
         // ---------- Table page ----------
         private void BuildPageView()
         {
             pageCard.Dock = DockStyle.Fill;
-            pageCard.BackColor = ContentBg;
-            pageCard.FillColor = Color.White;
-            pageCard.BorderColor = CardBorder;
-            pageCard.Radius = P(10);
-            pageCard.Padding = Pd(8);
+            pageCard.BackColor = Color.White;
+            pageCard.Padding = new Padding(1);
             pageCard.Visible = false;
 
             mainPanel.Dock = DockStyle.Fill;
             mainPanel.BackColor = Color.White;
-            mainPanel.Padding = Pd(14);
+            mainPanel.Padding = Pd(16, 10, 16, 6);
 
             lblMainTitle.Dock = DockStyle.Top;
             lblMainTitle.Height = P(40);
-            lblMainTitle.Font = new Font("Segoe UI Semibold", 15f);
+            lblMainTitle.Font = FPage;
             lblMainTitle.ForeColor = TextDark;
 
             lblScore.Dock = DockStyle.Top;
-            lblScore.Height = P(42);
+            lblScore.Height = P(34);
             lblScore.TextAlign = ContentAlignment.MiddleLeft;
-            lblScore.Font = new Font("Segoe UI Semibold", 15f);
+            lblScore.Font = new Font("Segoe UI Semibold", 11f);
             lblScore.Visible = false;
 
             grid.Dock = DockStyle.Fill;
@@ -771,29 +639,29 @@ namespace AssetHub
             grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
             grid.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
             grid.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
-            grid.DefaultCellStyle.Padding = Pd(6, 6, 6, 6);
+            grid.DefaultCellStyle.Padding = Pd(6, 4, 6, 4);
             grid.DefaultCellStyle.Font = FBody;
             grid.DefaultCellStyle.SelectionBackColor = AccentSoft;
+            grid.DefaultCellStyle.ForeColor = TextDark;
             grid.DefaultCellStyle.SelectionForeColor = TextDark;
             grid.EnableHeadersVisualStyles = false;
             grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
-            grid.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(246, 248, 251);
+            grid.ColumnHeadersDefaultCellStyle.BackColor = HeadBg;
             grid.ColumnHeadersDefaultCellStyle.ForeColor = TextMuted;
-            grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = Color.FromArgb(246, 248, 251);
+            grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = HeadBg;
             grid.ColumnHeadersDefaultCellStyle.Font = FBodyB;
             grid.ColumnHeadersDefaultCellStyle.Padding = Pd(6, 0, 6, 0);
             grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
-            grid.ColumnHeadersHeight = P(38);
+            grid.ColumnHeadersHeight = P(32);
             grid.Columns.Add("item", "Item");
             grid.Columns.Add("value", "Value");
-            grid.Columns[0].FillWeight = 32;
-            grid.Columns[1].FillWeight = 68;
-            grid.Columns[0].DefaultCellStyle.Font = FBodyB;
+            grid.Columns[0].FillWeight = 28;
+            grid.Columns[1].FillWeight = 72;
             grid.Columns[0].DefaultCellStyle.ForeColor = TextMuted;
 
             bottomBar.Dock = DockStyle.Bottom;
-            bottomBar.Height = P(56);
-            bottomBar.Padding = Pd(0, 12, 0, 4);
+            bottomBar.Height = P(50);
+            bottomBar.Padding = Pd(0, 9, 0, 9);
 
             lblStatus.Dock = DockStyle.Fill;
             lblStatus.TextAlign = ContentAlignment.MiddleLeft;
@@ -802,10 +670,10 @@ namespace AssetHub
 
             btnSend.Text = "Send Again";
             btnSend.Dock = DockStyle.Right;
-            btnSend.Width = P(140);
+            btnSend.Width = P(112);
             btnSend.BackColor = Accent;
             btnSend.ForeColor = Color.White;
-            btnSend.Font = FBodyB;
+            btnSend.Font = FBody;
             btnSend.FlatStyle = FlatStyle.Flat;
             btnSend.FlatAppearance.BorderSize = 0;
             btnSend.Cursor = Cursors.Hand;
@@ -814,6 +682,17 @@ namespace AssetHub
 
             bottomBar.Controls.Add(lblStatus);
             bottomBar.Controls.Add(btnSend);
+
+            // Clean Up page
+            SetupButton(btnDiskCleanup, "Open Disk Cleanup", 142, false, () => OpenDiskCleanup());
+            SetupButton(btnClearTemp,   "Clear Temp Files",  132, true,  async () => await ClearTemp());
+            var gap = new Panel { Dock = DockStyle.Right, Width = P(8) };
+            foreach (var b in new Control[] { btnDiskCleanup, gap, btnClearTemp })
+            {
+                b.Dock = DockStyle.Right;
+                bottomBar.Controls.Add(b);
+            }
+            btnDiskCleanup.Visible = btnClearTemp.Visible = false;
 
             BuildLoadingPanel();
 
@@ -842,7 +721,7 @@ namespace AssetHub
             lblLoadTitle.Dock = DockStyle.Top;
             lblLoadTitle.Height = P(40);
             lblLoadTitle.TextAlign = ContentAlignment.MiddleCenter;
-            lblLoadTitle.Font = new Font("Segoe UI Semibold", 14f);
+            lblLoadTitle.Font = new Font("Segoe UI Semibold", 12f);
             lblLoadTitle.ForeColor = TextDark;
 
             lblLoadStep.Dock = DockStyle.Top;
@@ -852,11 +731,11 @@ namespace AssetHub
             lblLoadStep.AutoEllipsis = true;
 
             barOuter.Dock = DockStyle.Top;
-            barOuter.Height = P(10);
-            barOuter.BackColor = Color.FromArgb(225, 232, 242);
+            barOuter.Height = P(6);
+            barOuter.BackColor = Divider;
             barInner.Dock = DockStyle.Left;
             barInner.Width = 0;
-            barInner.BackColor = AccentLight;
+            barInner.BackColor = Brand;
             barOuter.Controls.Add(barInner);
             barOuter.Resize += (s, e) => SetProgress(progressNow);
 
@@ -864,15 +743,15 @@ namespace AssetHub
             lblPercent.Dock = DockStyle.Top;
             lblPercent.Height = P(48);
             lblPercent.TextAlign = ContentAlignment.MiddleCenter;
-            lblPercent.Font = new Font("Segoe UI Semibold", 18f);
-            lblPercent.ForeColor = Accent;
+            lblPercent.Font = new Font("Segoe UI", 14f);
+            lblPercent.ForeColor = TextDark;
 
             lblLoadNote.Text = "Please do not use the laptop during the test.";
             lblLoadNote.Dock = DockStyle.Top;
             lblLoadNote.Height = P(30);
             lblLoadNote.TextAlign = ContentAlignment.MiddleCenter;
-            lblLoadNote.ForeColor = Color.Gray;
-            lblLoadNote.Font = new Font("Segoe UI", 9f, FontStyle.Italic);
+            lblLoadNote.ForeColor = TextMuted;
+            lblLoadNote.Font = FSmall;
 
             loadBox.Controls.Add(lblLoadNote);
             loadBox.Controls.Add(lblPercent);
@@ -974,6 +853,7 @@ namespace AssetHub
             ResetGridHeaders();
             lblScore.Visible = false;
             btnSend.Visible = false;
+            btnClearTemp.Visible = btnDiskCleanup.Visible = false;
             grid.Rows.Clear();
             loadingPanel.Visible = false;
             grid.Visible = true;
@@ -1040,6 +920,106 @@ namespace AssetHub
             SetStatus($"{items.Count} record(s)", TextMuted);
         }
 
+        // =====================================================================
+        //  MENU: CLEAN UP
+        // =====================================================================
+        private async Task ShowCleanUp(string message = "")
+        {
+            ShowPage("Clean Up", navClean, "clean");
+            SetBusy(true);
+            SetStatus("Checking temporary files...", TextMuted);
+            try
+            {
+                Cleanup found = await Task.Run(() => Cleanup.Run(Cleanup.TempFolder, false));
+
+                grid.Rows.Add("Free space", DriveText());
+                grid.Rows.Add("Temporary files", found.Files == 0
+                    ? "Nothing to clear"
+                    : $"{Cleanup.Size(found.Bytes)} in {found.Files:N0} files can be deleted");
+                grid.Rows.Add("Clear Temp Files", $"Deletes temporary files older than {Cleanup.MinAgeDays} days. Files in use, Documents, Desktop and Downloads are not touched.");
+                grid.Rows.Add("Open Disk Cleanup", "Opens the Windows tool. You choose what to delete there. Check the Recycle Bin before you tick it.");
+
+                btnClearTemp.Enabled = found.Files > 0;
+                btnClearTemp.Visible = btnDiskCleanup.Visible = true;
+                SetStatus(message, OkGreen);
+            }
+            catch (Exception ex) { SetStatus("Could not check temporary files: " + ex.Message, ErrRed); }
+            finally { SetBusy(false); }
+        }
+
+        private async Task ClearTemp()
+        {
+            if (MessageBox.Show($"Delete temporary files older than {Cleanup.MinAgeDays} days?\n\nThey do not go to the Recycle Bin, so this cannot be undone.",
+                    "Clear Temp Files", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+
+            btnClearTemp.Enabled = false;
+            SetBusy(true);
+            SetStatus("Deleting temporary files...", TextMuted);
+            string result = "";
+            try
+            {
+                Cleanup done = await Task.Run(() => Cleanup.Run(Cleanup.TempFolder, true));
+                result = $"Temp files cleared, {Cleanup.Size(done.Bytes)} deleted" + (done.Skipped > 0 ? $", {done.Skipped:N0} files in use skipped" : "");
+                AddActivity("ok", result);
+            }
+            catch (Exception ex) { AddActivity("err", "Clear temp files failed: " + Shorten(ex.Message, 80)); }
+            finally { SetBusy(false); }
+            await ShowCleanUp(result);
+        }
+
+        // Windows Disk Cleanup. If this Windows no longer has it: Settings > Storage.
+        private void OpenDiskCleanup()
+        {
+            try
+            {
+                string tool = Path.Combine(Environment.SystemDirectory, "cleanmgr.exe");
+                string drive = (Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\").TrimEnd('\\');
+                Process.Start(File.Exists(tool)
+                    ? new ProcessStartInfo(tool, "/d " + drive) { UseShellExecute = true }
+                    : new ProcessStartInfo("ms-settings:storagesense") { UseShellExecute = true });
+                AddActivity("info", "Windows Disk Cleanup opened");
+                SetStatus("Windows Disk Cleanup is opening...", TextMuted);
+            }
+            catch (Exception ex) { SetStatus("Could not open Disk Cleanup: " + ex.Message, ErrRed); }
+        }
+
+        private static string DriveText()
+        {
+            var d = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\");
+            return $"{Cleanup.Size(d.AvailableFreeSpace)} free of {Cleanup.Size(d.TotalSize)}";
+        }
+
+        // What happened at the last background check-in (file written by AssetHubAgent.exe)
+        private void ShowAgentStatus()
+        {
+            ShowPage("Agent Status", navAgent, "agent");
+
+            // Normal: next to AssetHub.exe. With "dotnet run": use the installed agent.
+            string installed = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "AssetHub");
+            AgentStatus? a = AgentStatus.Load(AppContext.BaseDirectory) ?? AgentStatus.Load(installed);
+
+            if (a == null)
+            {
+                grid.Rows.Add("Status", "No information yet");
+                grid.Rows.Add("What to do", "The agent runs every hour and 1 minute after Windows starts. If this stays empty after a restart, ICT must install AssetHub again.");
+                SetStatus("The agent has not run on this laptop yet.", WarnOrange);
+                return;
+            }
+
+            bool stopped = (DateTime.Now - a.CheckedAt).TotalMinutes > 75;   // it should run every hour
+            bool ok = a.Code == AgentStatus.Ok && !stopped;
+
+            grid.Rows.Add("Status", stopped ? "Agent is not running" : AgentStatus.Title(a.Code));
+            grid.Rows.Add("What to do", stopped
+                ? "If the laptop just started or woke up, wait 5 minutes. If it stays like this after a restart, ICT must check the task AssetHub\\Agent."
+                : AgentStatus.WhatToDo(a.Code));
+            grid.Rows.Add("What happened", (stopped ? AgentStatus.Title(a.Code) + " - " : "") + a.Detail);
+            grid.Rows.Add("Last Check", a.CheckedAt.ToString("dd MMM yyyy, hh:mm tt"));
+            grid.Rows.Add("Last Connected", a.LastOkAt?.ToString("dd MMM yyyy, hh:mm tt") ?? "Never");
+            grid.Rows.Add("Agent Version", a.AgentVersion);
+            SetStatus(ok ? "The agent is connected to JTKMS." : "The agent needs attention.", ok ? OkGreen : WarnOrange);
+        }
+
         private void ResetGridHeaders()
         {
             grid.Columns[0].HeaderText = "Item";
@@ -1051,31 +1031,25 @@ namespace AssetHub
         // =====================================================================
         private void RefreshDashboard()
         {
-            lblWelcome.Text = $"Welcome, {DeviceInfo.DisplayName()}";
-
             string? lastSent = ReadLastSent();
-            lblWelcomeSub.Text = lastSent != null
-                ? $"This device is registered in JTKMS  ·  last sync {FormatDate(lastSent)}"
-                : "This device is not registered in JTKMS yet  ·  run Scan Laptop to register it";
-            UpdateClock();
-
             var d = DeviceInfo.Read();
-            lblDeviceName.Text = Environment.MachineName;
             string serial = lastJson != null ? JsonVal(lastJson, "bios_number") : "";
-            lblDeviceModel.Text = d.Model + (serial != "" ? $"   ·   S/N {serial}" : "");
+
+            lblDeviceName.Text = Environment.MachineName;
+            lblDeviceModel.Text = d.Model;
             SetValue("os", d.Os);
             SetValue("cpu", d.Cpu);
             SetValue("ram", d.Ram);
             SetValue("storage", d.Storage);
             SetValue("network", d.Network);
             SetValue("user", d.User);
-
-            if (lastSent != null) pillReg.Set("Registered", OkGreen, Color.FromArgb(225, 243, 229));
-            else                  pillReg.Set("Not registered", WarnOrange, Color.FromArgb(253, 239, 218));
+            SetValue("serial", serial != "" ? serial : "Shown after the first scan");
+            SetValue("jtkms", lastSent != null ? $"Registered, last sync {FormatDate(lastSent)}" : "Not registered yet. Click Scan Laptop.");
+            deviceValues["jtkms"].ForeColor = lastSent != null ? TextDark : WarnOrange;
 
             RefreshHealth();
             RefreshActivityList();
-            RefreshAnnouncement();
+            RefreshUpdateInfo();
         }
 
         private void SetValue(string key, string text)
@@ -1087,21 +1061,15 @@ namespace AssetHub
         private static string FormatDate(string yyyyMMdd)
             => DateTime.TryParse(yyyyMMdd, out DateTime dt) ? dt.ToString("dd MMM yyyy") : yyyyMMdd;
 
-        private void UpdateClock()
-        {
-            lblDate.Text = DateTime.Now.ToString("dddd, dd MMM yyyy");
-            lblTime.Text = DateTime.Now.ToString("hh:mm tt");
-        }
-
         private void RefreshHealth()
         {
             if (lastJson == null)
             {
-                scoreRing.Score = null;
-                scoreRing.Grade = "Not scanned";
-                string[] labels = { "Windows update", "Antivirus", "Disk space", "Last restart" };
-                for (int i = 0; i < 4; i++) SetCheck(i, labels[i], null);
-                lblLastScan.Text = "Run Scan Laptop to get your score.";
+                lblScoreBig.Text = "--";
+                lblScoreBig.ForeColor = TextMuted;
+                lblScoreGrade.Text = "Not scanned yet.\nClick Scan Laptop to get the score.";
+                foreach (var line in scoreLines.Values) line.Score = null;
+                foreach (string key in healthValues.Keys) SetCheck(key, "-", null);
                 return;
             }
 
@@ -1110,94 +1078,81 @@ namespace AssetHub
             root.TryGetProperty("health_detail", out JsonElement det);
 
             int.TryParse(Val(root, "device_score"), out int score);
-            scoreRing.Score = score;
-            scoreRing.Grade = Val(root, "device_grade");
+            string checkedAt = Val(root, "health_checked_at");
+            if (DateTime.TryParse(checkedAt, out DateTime at)) checkedAt = at.ToString("dd MMM, hh:mm tt");
+            lblScoreBig.Text = score.ToString();
+            lblScoreBig.ForeColor = ScoreColor(score);
+            lblScoreGrade.Text = $"out of 100, {Val(root, "device_grade").ToLower()}\nScanned {checkedAt}";
+            foreach (var kv in scoreLines) kv.Value.Score = Num(Val(root, kv.Key));
 
-            bool? winOk = null;
-            if (DateTime.TryParse(Val(det, "last_update"), out DateTime luDate)) winOk = (DateTime.Now - luDate).TotalDays <= 45;
-            SetCheck(0, winOk == false ? "Windows update overdue" : "Windows up to date", winOk);
+            if (DateTime.TryParse(Val(det, "last_update"), out DateTime updated))
+            {
+                bool ok = (DateTime.Now - updated).TotalDays <= 45;
+                SetCheck("windows", (ok ? "Up to date" : "Overdue") + $", {updated:dd MMM yyyy}", ok);
+            }
+            else SetCheck("windows", "Unknown", null);
 
             string av = Val(det, "antivirus");
             bool? avOk = av == "" ? null : !Regex.IsMatch(av, @"none|not found|disabled|off", RegexOptions.IgnoreCase);
-            SetCheck(1, avOk == false ? "Antivirus not active" : "Antivirus active", avOk);
+            SetCheck("antivirus", avOk == null ? "Unknown" : avOk == true ? av : "Not active", avOk);
 
             double? free = Num(Val(det, "disk_free_pct"));
-            bool? diskOk = free == null ? null : free >= 15;
-            SetCheck(2, diskOk == false ? $"Disk almost full ({free:0}% free)" : "Disk space OK", diskOk);
+            SetCheck("disk", free == null ? "Unknown" : free >= 15 ? $"{free:0}% free" : $"Almost full, {free:0}% free", free == null ? null : free >= 15);
 
             double? up = Num(Val(det, "uptime_days"));
-            bool? upOk = up == null ? null : up <= 7;
-            SetCheck(3, upOk == false ? $"Restart needed ({up:0} days)" : "Restarted recently", upOk);
-
-            string checkedAt = Val(root, "health_checked_at");
-            lblLastScan.Text = checkedAt != "" ? $"Last scan: {checkedAt}" : "";
+            string ago = up < 1 ? "Less than a day ago" : $"{up:0} days ago";
+            SetCheck("restart", up == null ? "Unknown" : up <= 7 ? ago : ago + ", please restart", up == null ? null : up <= 7);
         }
 
-        private void SetCheck(int i, string text, bool? ok)
+        // Only problems get a colour
+        private void SetCheck(string key, string text, bool? ok)
         {
-            var (icon, label) = healthChecks[i];
+            Label label = healthValues[key];
             label.Text = text;
-            label.ForeColor = ok == null ? TextMuted : TextDark;
-            if (ok == true)       { icon.Text = "\uE930"; icon.ForeColor = OkGreen; }
-            else if (ok == false) { icon.Text = "\uE7BA"; icon.ForeColor = WarnOrange; }
-            else                  { icon.Text = "\uE9CE"; icon.ForeColor = Color.FromArgb(190, 198, 210); }
+            label.Font = ok == false ? FBodyB : FBody;
+            label.ForeColor = ok == false ? WarnOrange : ok == null ? TextMuted : TextDark;
+            tip.SetToolTip(label, text);
         }
 
         private void RefreshActivityList()
         {
             activityList.SuspendLayout();
-            activityList.Controls.Clear();
-            var items = ReadActivity(5);
+            foreach (Control old in activityList.Controls.Cast<Control>().ToArray()) old.Dispose();   // also removes it
+            var items = ReadActivity(6);
             if (items.Count == 0)
                 activityList.Controls.Add(new Label { Text = "No activity yet.", ForeColor = TextMuted, BackColor = Color.White, Dock = DockStyle.Top, Height = P(30), TextAlign = ContentAlignment.MiddleLeft });
 
             for (int i = items.Count - 1; i >= 0; i--)
             {
-                var a = items[i];
-                var row = new Panel { Dock = DockStyle.Top, Height = P(32), BackColor = Color.White };
-                row.Paint += (s, e) => { using var p = new Pen(Divider); e.Graphics.DrawLine(p, 0, row.Height - 1, row.Width, row.Height - 1); };
-                var (glyph, color) = a.Kind switch
-                {
-                    "ok"   => ("\uE930", OkGreen),
-                    "warn" => ("\uE7BA", WarnOrange),
-                    "err"  => ("\uE783", ErrRed),
-                    _      => ("\uE946", AccentLight),
-                };
-                row.Controls.Add(new Label { Text = a.Text, Dock = DockStyle.Fill, ForeColor = TextDark, BackColor = Color.White, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, UseMnemonic = false });
-                row.Controls.Add(new Label { Text = a.Time.ToString("dd MMM, hh:mm tt"), Dock = DockStyle.Right, Width = P(120), Font = FSmall, ForeColor = TextMuted, BackColor = Color.White, TextAlign = ContentAlignment.MiddleRight });
-                row.Controls.Add(new Label { Text = glyph, Font = new Font(IconFont, 11f), ForeColor = color, BackColor = Color.White, Dock = DockStyle.Left, Width = P(26), TextAlign = ContentAlignment.MiddleLeft });
+                var row = InfoRow(items[i].Time.ToString("dd MMM, hh:mm tt"), 136, out Label text);
+                text.UseMnemonic = false;
+                text.Text = items[i].Text;
+                text.ForeColor = items[i].Kind == "err" ? ErrRed : items[i].Kind == "warn" ? WarnOrange : TextDark;
                 activityList.Controls.Add(row);
             }
             activityList.ResumeLayout();
         }
 
-        private void RefreshAnnouncement()
+        // "AssetHub" line in This laptop + yellow message when there is something to do
+        private void RefreshUpdateInfo()
         {
+            string mine = currentVersion.ToString(3);
+            string notice = "";
+
             if (lastUpdate == null)
             {
-                lblAnnTitle.Text = updateCheckFailed ? "Update server not reachable" : "Checking for updates...";
-                lblAnnBody.Text = updateCheckFailed
-                    ? "Update information is not available right now. Please check your network and try 'Check for Updates' again."
-                    : $"You are using AssetHub {currentVersion.ToString(3)}.";
-                tileUpdate.BadgeText = "";
-                return;
+                SetValue("version", mine + (updateCheckFailed ? ", update check failed" : ", checking for updates..."));
+                if (updateCheckFailed) notice = "Cannot reach JTKMS. Check your network, then click Check for Updates.";
             }
+            else if (lastUpdate.UpdateAvailable)
+            {
+                SetValue("version", $"{mine}, version {lastUpdate.LatestVersion} is available");
+                notice = $"AssetHub {lastUpdate.LatestVersion} is available{(lastUpdate.IsMandatory ? " and required" : "")}. Click Check for Updates to install it.";
+            }
+            else SetValue("version", mine + ", up to date");
 
-            if (lastUpdate.UpdateAvailable)
-            {
-                lblAnnTitle.Text = $"Version {lastUpdate.LatestVersion} is available" + (lastUpdate.IsMandatory ? " (required)" : "");
-                lblAnnBody.Text = (string.IsNullOrWhiteSpace(lastUpdate.Description) ? "" : lastUpdate.Description + "\n\n")
-                                + "Click 'Check for Updates' to download it.";
-                tileUpdate.BadgeText = "1";
-            }
-            else
-            {
-                lblAnnTitle.Text = $"AssetHub is up to date ({currentVersion.ToString(3)})";
-                lblAnnBody.Text = string.IsNullOrWhiteSpace(lastUpdate.Description)
-                    ? "There is no new announcement from ICT."
-                    : "What's new in this version:\n" + lastUpdate.Description;
-                tileUpdate.BadgeText = "";
-            }
+            lblNotice.Text = notice;
+            noticeHost.Visible = notice != "";
         }
 
 
@@ -1210,6 +1165,7 @@ namespace AssetHub
             if (busy) return;
 
             scanning = true;
+            if (!autoMode) SetWindowPriority(true);
             string? previousJson = lastJson;            // dashboard keeps showing the old result meanwhile
             bool ok = false;
 
@@ -1228,7 +1184,7 @@ namespace AssetHub
             UpdateScanControls();
 
             ShowScanPage();
-            SetScanStatus("Scanning laptop in the background (about 1 minute)...", Color.DimGray);
+            SetScanStatus("Scanning laptop in the background (about 1 minute)...", TextMuted);
 
             try
             {
@@ -1250,13 +1206,13 @@ namespace AssetHub
                 lblLoadStep.Text = "Done!";
                 await Task.Delay(400);
 
-                scanIndicator.SetDone($"Scan complete  ·  {sc}/100", true);
+                scanIndicator.SetDone($"Scan complete, {sc}/100", true);
                 ok = true;
             }
             catch (Exception ex)
             {
                 lastJson = previousJson;   // keep the previous result
-                SetScanStatus("Scan failed: " + ex.Message, Color.Firebrick);
+                SetScanStatus("Scan failed: " + ex.Message, ErrRed);
                 AddActivity("err", "Scan failed: " + Shorten(ex.Message, 80));
                 scanIndicator.SetDone("Scan failed", false);
                 if (!autoMode && currentPage == "scan")
@@ -1266,6 +1222,7 @@ namespace AssetHub
             {
                 scanning = false;
                 scanProc = null;
+                if (!autoMode) SetWindowPriority(false);
                 progressTimer.Stop();
                 lblLoadNote.Text = "Please do not use the laptop during the test.";
                 UpdateScanControls();
@@ -1422,11 +1379,10 @@ namespace AssetHub
 
         internal static Color ScoreColor(int score)
         {
-            if (score >= 85) return Color.ForestGreen;     // EXCELLENT
-            if (score >= 70) return Color.Teal;            // GOOD
-            if (score >= 55) return Color.Goldenrod;       // FAIR
-            if (score >= 40) return Color.DarkOrange;      // POOR
-            return Color.Firebrick;                        // CRITICAL
+            if (score >= 70) return OkGreen;                          // EXCELLENT, GOOD
+            if (score >= 55) return Color.FromArgb(150, 105, 0);      // FAIR
+            if (score >= 40) return WarnOrange;                       // POOR
+            return ErrRed;                                            // CRITICAL
         }
 
         // =====================================================================
@@ -1442,7 +1398,7 @@ namespace AssetHub
             if (string.IsNullOrWhiteSpace(serial) ||
                 Regex.IsMatch(serial, @"O\.E\.M|Default string|System Serial|^0+$|^None$"))
             {
-                SetStatusFor(owner, $"[ERROR] BIOS serial number not valid ('{serial}'). Data NOT sent - please inform ICT.", Color.Firebrick);
+                SetStatusFor(owner, $"[ERROR] BIOS serial number not valid ('{serial}'). Data NOT sent - please inform ICT.", ErrRed);
                 AddActivity("err", "Not sent - BIOS serial number not valid");
                 return false;
             }
@@ -1456,7 +1412,7 @@ namespace AssetHub
                 foreach (string url in urls)
                 {
                     usedUrl = url;
-                    SetStatusFor(owner, "Sending to " + url + " ...", Color.DimGray);
+                    SetStatusFor(owner, "Sending to " + url + " ...", TextMuted);
                     try
                     {
                         using var req = new HttpRequestMessage(HttpMethod.Post, url);
@@ -1484,14 +1440,14 @@ namespace AssetHub
                     }
                     catch { }
 
-                    SetStatusFor(owner, $"[OK] {message}  (HTTP {code}, {action})  {DateTime.Now:HH:mm:ss}", Color.ForestGreen);
+                    SetStatusFor(owner, $"[OK] {message}  (HTTP {code}, {action})  {DateTime.Now:HH:mm:ss}", OkGreen);
                     MarkSentToday();
                     AddActivity("ok", "Asset synced to JTKMS");
-                    if (!autoMode) header.SetConnection(true);
+                    if (!autoMode) connection.SetOnline(true);
                     return true;
                 }
 
-                SetStatusFor(owner, $"[FAILED] Could not send to JTKMS. HTTP {code}", Color.Firebrick);
+                SetStatusFor(owner, $"[FAILED] Could not send to JTKMS. HTTP {code}", ErrRed);
                 AddActivity("err", $"Sync to JTKMS failed (HTTP {code})");
                 string logFile = WriteFailedLog(usedUrl, code, body, serial);
                 if (!autoMode)
@@ -1673,7 +1629,7 @@ namespace AssetHub
                 ResetGridHeaders();
                 ShowPage("Check for Updates", navCheckUpdate);
                 grid.Rows.Add("Current Version", current);
-                SetStatus("Checking for update...", Color.DimGray);
+                SetStatus("Checking for update...", TextMuted);
             }
 
             try
@@ -1697,16 +1653,16 @@ namespace AssetHub
                 if (r == null)
                 {
                     updateCheckFailed = true;
-                    header.SetConnection(false);
-                    RefreshAnnouncement();
+                    connection.SetOnline(false);
+                    RefreshUpdateInfo();
                     if (silent) return;
                     throw lastError ?? new Exception("No version info from server.");
                 }
 
                 lastUpdate = r;
                 updateCheckFailed = false;
-                header.SetConnection(true);
-                RefreshAnnouncement();
+                connection.SetOnline(true);
+                RefreshUpdateInfo();
 
                 if (!silent)
                     grid.Rows.Add("Latest Version", string.IsNullOrEmpty(r.LatestVersion) ? "-" : r.LatestVersion);
@@ -1718,7 +1674,7 @@ namespace AssetHub
                     {
                         grid.Rows.Add("Status", "Up to date");
                         if (!string.IsNullOrWhiteSpace(r.Description)) grid.Rows.Add("What's New", r.Description);
-                        SetStatus((r.Message ?? "You are up to date.") + $"  (v{current})", Color.ForestGreen);
+                        SetStatus((r.Message ?? "You are up to date.") + $"  (v{current})", OkGreen);
                         AddActivity("ok", $"Update check - up to date (v{current})");
                     }
                     return;
@@ -1734,7 +1690,7 @@ namespace AssetHub
                     grid.Rows.Add("Mandatory", r.IsMandatory ? "Yes - must update" : "No");
                     if (!string.IsNullOrWhiteSpace(r.Description)) grid.Rows.Add("What's New", r.Description);
                     if (hasLink) grid.Rows.Add("Download", r.DownloadUrl);
-                    SetStatus(r.Message ?? "New version available.", Color.DarkOrange);
+                    SetStatus(r.Message ?? "New version available.", WarnOrange);
                 }
 
                 string msg = (r.Message ?? "New version available.") + "\n\n"
@@ -1770,14 +1726,18 @@ namespace AssetHub
             {
                 if (!silent)
                 {
-                    SetStatus("Update check failed: " + ex.Message, Color.Firebrick);
+                    SetStatus("Update check failed: " + ex.Message, ErrRed);
                     AddActivity("err", "Update check failed - cannot reach JTKMS");
                 }
             }
             finally
             {
                 checkingUpdate = false;
-                if (!silent) SetBusy(false);
+                if (!silent)
+                {
+                    SetBusy(false);
+                    if (!IsDisposed && pageCard.Visible) pageCard.Refresh();   // draw the full result now
+                }
             }
         }
 
@@ -1869,7 +1829,7 @@ namespace AssetHub
                 ShowLoading(false);
                 lblLoadTitle.Text = "Scanning your laptop";
                 lblLoadNote.Text  = "Please do not use the laptop during the test.";
-                SetStatus("Update failed: " + ex.Message, Color.Firebrick);
+                SetStatus("Update failed: " + ex.Message, ErrRed);
                 AddActivity("err", "Update download failed");
                 SetBusy(false);
 
@@ -1945,7 +1905,7 @@ namespace AssetHub
             if (maker.Equals("Hewlett-Packard", StringComparison.OrdinalIgnoreCase)) maker = "HP";
             string full = model.StartsWith(maker, StringComparison.OrdinalIgnoreCase) ? model : (maker + " " + model).Trim();
             bool hasBattery = !SystemInformation.PowerStatus.BatteryChargeStatus.HasFlag(BatteryChargeStatus.NoSystemBattery);
-            d.Model = (hasBattery ? "Laptop" : "Desktop") + (full != "" ? "  ·  " + full : "");
+            d.Model = (hasBattery ? "Laptop" : "Desktop") + (full != "" ? ", " + full : "");
 
             // OS (registry says "Windows 10" on Windows 11 -> fix by build number)
             string os = Reg(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "ProductName");
@@ -1965,7 +1925,7 @@ namespace AssetHub
             {
                 var m = new MEMORYSTATUSEX();
                 if (GlobalMemoryStatusEx(m))
-                    d.Ram = $"{Math.Round(m.ullTotalPhys / 1073741824.0)} GB  ·  {m.dwMemoryLoad}% in use";
+                    d.Ram = $"{Math.Round(m.ullTotalPhys / 1073741824.0)} GB, {m.dwMemoryLoad}% in use";
             }
             catch { }
 
@@ -1975,7 +1935,7 @@ namespace AssetHub
                 var drive = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\");
                 double total = drive.TotalSize / 1073741824.0;
                 double free = drive.AvailableFreeSpace / 1073741824.0;
-                d.Storage = $"{total:0} GB  ·  {free:0} GB free";
+                d.Storage = $"{total:0} GB, {free:0} GB free";
             }
             catch { }
 
@@ -1994,7 +1954,7 @@ namespace AssetHub
                 {
                     string kind = nic!.NetworkInterfaceType == NetworkInterfaceType.Wireless80211 ? "Wi-Fi" : "Ethernet";
                     string where = ip.StartsWith("172.16.") ? "Office" : "Outside";
-                    d.Network = $"{ip}  ·  {where}, {kind}";
+                    d.Network = $"{ip}, {where}, {kind}";
                 }
             }
             catch { }
@@ -2009,26 +1969,9 @@ namespace AssetHub
     // =========================================================================
     internal static class Ui
     {
-        public static GraphicsPath Round(Rectangle r, int radius)
-        {
-            var path = new GraphicsPath();
-            int d = Math.Max(2, Math.Min(radius * 2, Math.Min(r.Width, r.Height)));
-            path.AddArc(r.X, r.Y, d, d, 180, 90);
-            path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
-            path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
-            path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
-            path.CloseFigure();
-            return path;
-        }
-
         public const TextFormatFlags Left   = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine;
+        public const TextFormatFlags Right  = TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
         public const TextFormatFlags Center = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
-
-        public static void Smooth(Graphics g)
-        {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-        }
     }
 
     internal abstract class PaintControl : Control
@@ -2038,19 +1981,13 @@ namespace AssetHub
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint |
                      ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         }
-        protected float K => DeviceDpi / 96f;
-        protected int S(float v) => (int)Math.Round(v * K);
+        protected int S(float v) => (int)Math.Round(v * DeviceDpi / 96f);
     }
 
-    /// <summary>Card with rounded corners. BackColor = colour behind the card.</summary>
-    internal class RoundedPanel : Panel
+    /// <summary>White box with a 1px border.</summary>
+    internal class Box : Panel
     {
-        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)] public int Radius { get; set; } = 10;
-        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)] public Color FillColor { get; set; } = Color.White;
-        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)] public Color BorderColor { get; set; } = Color.FromArgb(221, 228, 238);
-        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)] public int BorderWidth { get; set; } = 1;
-
-        public RoundedPanel()
+        public Box()
         {
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint |
                      ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
@@ -2058,110 +1995,62 @@ namespace AssetHub
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            if (Width <= 2 || Height <= 2) return;
-            Ui.Smooth(e.Graphics);
-            var r = new Rectangle(0, 0, Width - 1, Height - 1);
-            using var path = Ui.Round(r, Radius);
-            using (var b = new SolidBrush(FillColor)) e.Graphics.FillPath(b, path);
-            if (BorderWidth > 0)
-                using (var p = new Pen(BorderColor, BorderWidth)) e.Graphics.DrawPath(p, path);
+            using var p = new Pen(Form1.CardBorder);
+            e.Graphics.DrawRectangle(p, 0, 0, Width - 1, Height - 1);
         }
     }
 
-    /// <summary>Top bar: logo on the left (over the sidebar), app name, connection status on the right.</summary>
-    internal class HeaderBar : PaintControl
+    /// <summary>Top of the sidebar: logo + app name.</summary>
+    internal class SideBrand : PaintControl
     {
-        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)] public int SidebarWidth { get; set; } = 232;
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)] public Image? Logo { get; set; }
-        private string connText = "Connecting...";
-        private Color connDot = Color.FromArgb(160, 175, 195);
 
-        public void SetConnection(bool online)
+        protected override void OnPaint(PaintEventArgs e)
         {
-            string mode = ApiConfig.IsProduction ? "" : " (LOCAL)";
-            connText = online ? "Connected to JTKMS" + mode : "JTKMS not reachable" + mode;
-            connDot = online ? Color.FromArgb(52, 199, 89) : Color.FromArgb(245, 166, 35);
+            var g = e.Graphics;
+            g.Clear(BackColor);
+            int size = S(32), x = S(15);
+            if (Logo != null)
+            {
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.DrawImage(Logo, new Rectangle(x, (Height - size) / 2, size, size));
+                x += size + S(10);
+            }
+            using var f1 = new Font("Segoe UI Semibold", 13f);
+            using var f2 = new Font("Segoe UI", 8.75f);
+            int h1 = TextRenderer.MeasureText(g, "Ag", f1).Height, h2 = TextRenderer.MeasureText(g, "Ag", f2).Height;
+            int top = (Height - h1 - h2) / 2;
+            TextRenderer.DrawText(g, "AssetHub", f1, new Rectangle(x, top, Width - x, h1), Color.White, Ui.Left);
+            TextRenderer.DrawText(g, "Jati Tinggi ICT", f2, new Rectangle(x, top + h1, Width - x, h2), Form1.SideText, Ui.Left);
+        }
+    }
+
+    /// <summary>Bottom of the sidebar: "Connected to JTKMS" with a small dot.</summary>
+    internal class ConnectionLine : PaintControl
+    {
+        private string text = "Connecting...";
+        private Color dot = Color.FromArgb(160, 172, 184);
+
+        public void SetOnline(bool online)
+        {
+            text = (online ? "Connected to JTKMS" : "JTKMS not reachable") + (ApiConfig.IsProduction ? "" : " (LOCAL)");
+            dot = online ? Form1.Brand : Color.FromArgb(248, 172, 89);
             Invalidate();
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            if (Width <= 0 || Height <= 0) return;   // minimized / not laid out yet
             var g = e.Graphics;
-            Ui.Smooth(g);
-
-            // Background: navy over the sidebar width, then blue gradient
-            using (var lg = new LinearGradientBrush(ClientRectangle, Form1.Navy, Form1.Accent, 0f))
-                g.FillRectangle(lg, ClientRectangle);
-            using (var nb = new SolidBrush(Form1.Navy))
-                g.FillRectangle(nb, 0, 0, SidebarWidth, Height);
-            using (var line = new Pen(Color.FromArgb(40, 255, 255, 255)))
-                g.DrawLine(line, 0, Height - 1, Width, Height - 1);
-
-            // Logo: AssetHub.ico (fallback = blue square with laptop icon) + "AssetHub"
-            int box = S(40);
-            var logo = new Rectangle(S(16), (Height - box) / 2, box, box);
-            if (Logo != null)
-            {
-                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                g.DrawImage(Logo, logo);
-            }
-            else
-            {
-                using (var path = Ui.Round(logo, S(8)))
-                using (var lb = new SolidBrush(Form1.AccentLight))
-                    g.FillPath(lb, path);
-                using (var ic = new Font(Form1.IconFont, 13f))
-                    TextRenderer.DrawText(g, "\uE7F8", ic, logo, Color.White, Ui.Center);
-            }
-
-            using var fBold = new Font("Segoe UI Semibold", 15f);
-            int x = logo.Right + S(10);
-            Size a = TextRenderer.MeasureText(g, "Asset", fBold, Size.Empty, TextFormatFlags.NoPadding);
-            TextRenderer.DrawText(g, "Asset", fBold, new Rectangle(x, 0, a.Width + S(4), Height), Color.White, Ui.Left | TextFormatFlags.NoPadding);
-            TextRenderer.DrawText(g, "Hub", fBold, new Rectangle(x + a.Width, 0, S(80), Height), Color.FromArgb(120, 190, 255), Ui.Left | TextFormatFlags.NoPadding);
-
-            // Page subtitle (right of sidebar)
-            using var fSub = new Font("Segoe UI", 10.5f);
-            TextRenderer.DrawText(g, "Asset Inventory System   |   Update  ·  Health  ·  Compliance", fSub,
-                new Rectangle(SidebarWidth + S(22), 0, Width - SidebarWidth - S(300), Height), Color.FromArgb(215, 228, 246), Ui.Left);
-
-            // Connection pill (right)
-            using var fPill = new Font("Segoe UI Semibold", 9.5f);
-            Size ts = TextRenderer.MeasureText(g, connText, fPill);
-            int h = S(30), w = ts.Width + S(38);
-            var r = new Rectangle(Width - w - S(20), (Height - h) / 2, w, h);
-            using (var path = Ui.Round(r, h / 2))
-            using (var fill = new SolidBrush(Color.FromArgb(36, 255, 255, 255)))
-            using (var pen = new Pen(Color.FromArgb(70, 255, 255, 255)))
-            {
-                g.FillPath(fill, path);
-                g.DrawPath(pen, path);
-            }
-            int dot = S(9);
-            using (var db = new SolidBrush(connDot)) g.FillEllipse(db, r.X + S(13), r.Y + (h - dot) / 2, dot, dot);
-            TextRenderer.DrawText(g, connText, fPill, new Rectangle(r.X + S(28), r.Y, ts.Width + S(6), h), Color.White, Ui.Left);
+            g.Clear(BackColor);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            int d = S(7);
+            using (var b = new SolidBrush(dot)) g.FillEllipse(b, S(16), (Height - d) / 2, d, d);
+            using var f = new Font("Segoe UI", 8.75f);
+            TextRenderer.DrawText(g, text, f, new Rectangle(S(27), 0, Width - S(29), Height), Form1.SideText, Ui.Left);
         }
     }
 
-    /// <summary>Dark navy sidebar.</summary>
-    internal class SidebarPanel : Panel
-    {
-        public SidebarPanel()
-        {
-            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint |
-                     ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-        }
-
-        protected override void OnPaintBackground(PaintEventArgs e)
-        {
-            if (Width <= 0 || Height <= 0) return;   // minimized / not laid out yet
-            using var lg = new LinearGradientBrush(ClientRectangle, Form1.Navy, Form1.NavyDark, 90f);
-            e.Graphics.FillRectangle(lg, ClientRectangle);
-        }
-    }
-
-    /// <summary>Sidebar menu item.</summary>
+    /// <summary>Sidebar menu item: full width, green mark on the left when active (same as JTKMS).</summary>
     internal class NavButton : PaintControl
     {
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)] public string Glyph { get; set; } = "";
@@ -2170,268 +2059,89 @@ namespace AssetHub
 
         public NavButton()
         {
-            SetStyle(ControlStyles.SupportsTransparentBackColor, true);
-            BackColor = Color.Transparent;
             Cursor = Cursors.Hand;
-            Font = new Font("Segoe UI", 10f);
+            Font = new Font("Segoe UI", 9.5f);
         }
 
         protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
         protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
-        protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
-        protected override void OnTextChanged(EventArgs e) { Invalidate(); base.OnTextChanged(e); }
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            if (Width <= 2 || Height <= 2) return;
             var g = e.Graphics;
-            Ui.Smooth(g);
-            var r = new Rectangle(0, 0, Width - 1, Height - 1);
-
+            g.Clear(active || hover ? Form1.SideActive : BackColor);
             if (active)
-            {
-                using var path = Ui.Round(r, S(8));
-                using var b = new SolidBrush(Form1.AccentLight);
-                g.FillPath(b, path);
-            }
-            else if (hover && Enabled)
-            {
-                using var path = Ui.Round(r, S(8));
-                using var b = new SolidBrush(Color.FromArgb(24, 255, 255, 255));
-                g.FillPath(b, path);
-            }
+                using (var b = new SolidBrush(Form1.Brand)) g.FillRectangle(b, 0, 0, S(4), Height);
 
-            Color fg = !Enabled ? Color.FromArgb(110, 130, 160) : active ? Color.White : Color.FromArgb(205, 218, 238);
-            using (var icon = new Font(Form1.IconFont, 12f))
-                TextRenderer.DrawText(g, Glyph, icon, new Rectangle(S(10), 0, S(28), Height), fg, Ui.Center);
-            using var tf = new Font(Font, active ? FontStyle.Bold : FontStyle.Regular);
-            TextRenderer.DrawText(g, Text, tf, new Rectangle(S(46), 0, Width - S(50), Height), fg, Ui.Left);
+            Color fg = active ? Color.White : Form1.SideText;
+            using (var icon = new Font(Form1.IconFont, 11f))
+                TextRenderer.DrawText(g, Glyph, icon, new Rectangle(S(12), 0, S(26), Height), fg, Ui.Center);
+            TextRenderer.DrawText(g, Text, Font, new Rectangle(S(46), 0, Width - S(50), Height), fg, Ui.Left);
         }
     }
 
-    /// <summary>Quick action: icon on the left, title + short description on the right.</summary>
-    internal class ActionTile : PaintControl
+    /// <summary>One part of the score: name, bar, "19 / 30".</summary>
+    internal class ScoreLine : PaintControl
     {
-        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)] public string Glyph { get; set; } = "";
-        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)] public string SubText { get; set; } = "";
-        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)] public bool Primary { get; set; }
-        private string badge = "";
-        private bool hover;
-        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)] public string BadgeText { get => badge; set { badge = value ?? ""; Invalidate(); } }
-
-        public ActionTile() { Cursor = Cursors.Hand; }
-
-        protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
-        protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
-        protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            if (Width <= 2 || Height <= 2) return;
-            var g = e.Graphics;
-            Ui.Smooth(g);
-            g.Clear(BackColor);
-            var r = new Rectangle(0, 0, Width - 1, Height - 1);
-            using var path = Ui.Round(r, S(8));
-
-            Color title, sub, iconFg, iconBg;
-            if (Primary)
-            {
-                using var b = new SolidBrush(hover && Enabled ? Form1.AccentLight : Form1.Accent);
-                g.FillPath(b, path);
-                title = Color.White; sub = Color.FromArgb(205, 225, 250);
-                iconFg = Color.White; iconBg = Color.FromArgb(50, 255, 255, 255);
-            }
-            else
-            {
-                using var b = new SolidBrush(hover && Enabled ? Color.FromArgb(244, 248, 254) : Color.White);
-                using var p = new Pen(hover && Enabled ? Form1.AccentLight : Form1.CardBorder);
-                g.FillPath(b, path);
-                g.DrawPath(p, path);
-                title = Form1.TextDark; sub = Form1.TextMuted;
-                iconFg = Form1.Accent; iconBg = Form1.AccentSoft;
-            }
-            if (!Enabled) { title = Color.FromArgb(160, 168, 180); sub = title; }
-
-            // icon circle
-            int c = S(36);
-            var ir = new Rectangle(S(12), (Height - c) / 2, c, c);
-            using (var ib = new SolidBrush(iconBg)) g.FillEllipse(ib, ir);
-            using (var f = new Font(Form1.IconFont, 13f))
-                TextRenderer.DrawText(g, Glyph, f, ir, iconFg, Ui.Center);
-
-            // title + description
-            int tx = ir.Right + S(10);
-            int tw = Width - tx - S(10);
-            using var ft = new Font("Segoe UI Semibold", 10f);
-            using var fs = new Font("Segoe UI", 8.5f);
-            int th = TextRenderer.MeasureText(g, "Ag", ft).Height;
-            int sh = TextRenderer.MeasureText(g, "Ag", fs).Height;
-            int top = (Height - th - sh) / 2;
-            TextRenderer.DrawText(g, Text, ft, new Rectangle(tx, top, tw, th), title, Ui.Left);
-            TextRenderer.DrawText(g, SubText, fs, new Rectangle(tx, top + th, tw, sh), sub, Ui.Left);
-
-            if (badge != "")
-            {
-                int bs = S(18);
-                var br = new Rectangle(ir.Right - bs + S(5), ir.Top - S(5), bs, bs);
-                using var rb = new SolidBrush(Form1.ErrRed);
-                using var wp = new Pen(Primary ? Form1.Accent : Color.White, S(2));
-                g.FillEllipse(rb, br);
-                g.DrawEllipse(wp, br);
-                using var bf = new Font("Segoe UI", 7.5f, FontStyle.Bold);
-                TextRenderer.DrawText(g, badge, bf, br, Color.White, Ui.Center);
-            }
-        }
-    }
-
-    /// <summary>Round score gauge.</summary>
-    internal class ScoreRing : PaintControl
-    {
-        private int? score;
-        private string grade = "";
-        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)] public int? Score { get => score; set { score = value; Invalidate(); } }
-        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)] public string Grade { get => grade; set { grade = value ?? ""; Invalidate(); } }
+        private double? score;
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)] public int Max { get; set; } = 100;
+        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)] public double? Score { get => score; set { score = value; Invalidate(); } }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
-            Ui.Smooth(g);
             g.Clear(BackColor);
-
-            float thick = S(11);
-            int size = Math.Min(Width, Height) - (int)thick - S(8);
-            if (size <= 10) return;                  // too small to draw
-            var r = new Rectangle((Width - size) / 2, (Height - size) / 2, size, size);
-
-            using (var bg = new Pen(Color.FromArgb(232, 237, 244), thick))
-                g.DrawEllipse(bg, r);
-
-            Color c = score.HasValue ? Form1.ScoreColor(score.Value) : Color.Silver;
-            if (score.HasValue && score.Value > 0)
-            {
-                using var fg = new Pen(c, thick) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-                g.DrawArc(fg, r, -90, 360f * Math.Min(100, score.Value) / 100f);
-            }
-
-            string big = score.HasValue ? score.Value.ToString() : "--";
-            using var f1 = new Font("Segoe UI Semibold", 22f);
-            using var f2 = new Font("Segoe UI", 9f);
-            int h1 = TextRenderer.MeasureText(g, big, f1).Height;
-            int h2 = TextRenderer.MeasureText(g, "Ag", f2).Height;
-            int top = r.Y + (size - h1 - h2) / 2;
-            TextRenderer.DrawText(g, big, f1, new Rectangle(r.X, top, size, h1), Form1.TextDark, Ui.Center);
-            string under = score.HasValue ? $"/ 100  ·  {grade}" : grade;
-            TextRenderer.DrawText(g, under, f2, new Rectangle(r.X + S(6), top + h1, size - S(12), h2), Form1.TextMuted, Ui.Center | TextFormatFlags.EndEllipsis);
+            int nameW = S(106), valueW = S(66), h = S(6);
+            int barW = Math.Max(0, Width - nameW - valueW);
+            TextRenderer.DrawText(g, Text, Font, new Rectangle(0, 0, nameW, Height), Form1.TextMuted, Ui.Left);
+            TextRenderer.DrawText(g, score.HasValue ? $"{score:0.#} / {Max}" : "-", Font, new Rectangle(Width - valueW, 0, valueW, Height), Form1.TextDark, Ui.Right);
+            int y = (Height - h) / 2 + 1;
+            using (var b = new SolidBrush(Form1.Divider)) g.FillRectangle(b, nameW, y, barW, h);
+            if (score > 0)
+                using (var b = new SolidBrush(Form1.Brand)) g.FillRectangle(b, nameW, y, (int)(barW * Math.Min(1, score.Value / Max)), h);
         }
     }
 
-    /// <summary>Small rounded status label, e.g. "Registered".</summary>
-    internal class Pill : PaintControl
-    {
-        private Color fg = Form1.TextMuted, bg = Color.FromArgb(235, 239, 245);
-
-        public void Set(string text, Color foreground, Color background)
-        {
-            Text = text; fg = foreground; bg = background; Invalidate();
-        }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            var g = e.Graphics;
-            Ui.Smooth(g);
-            g.Clear(BackColor);
-            if (string.IsNullOrEmpty(Text)) return;
-            using var f = new Font("Segoe UI Semibold", 9f);
-            Size ts = TextRenderer.MeasureText(g, Text, f);
-            int w = Math.Min(Width - 2, ts.Width + S(16)), h = Math.Min(Height - 2, S(24));
-            var r = new Rectangle((Width - w) / 2, (Height - h) / 2, w, h);
-            using var path = Ui.Round(r, h / 2);
-            using var b = new SolidBrush(bg);
-            g.FillPath(b, path);
-            TextRenderer.DrawText(g, Text, f, r, fg, Ui.Center);
-        }
-    }
-
-    /// <summary>Sidebar box: "Scanning laptop 45%" + step + thin progress bar. Click opens scan page.</summary>
+    /// <summary>Sidebar: "Scanning laptop 45%" + step + thin progress bar. Click opens scan page.</summary>
     internal class ScanIndicator : PaintControl
     {
         private string title = "", sub = "";
         private double pct;
-        private Color bar = Form1.AccentLight;
-        private bool done;
+        private Color bar = Form1.Brand;
 
-        public ScanIndicator()
-        {
-            SetStyle(ControlStyles.SupportsTransparentBackColor, true);
-            BackColor = Color.Transparent;
-            Cursor = Cursors.Hand;
-        }
+        public ScanIndicator() { Cursor = Cursors.Hand; }
 
         public void SetProgress(string step, double percent)
         {
-            done = false;
             pct = percent;
-            title = $"Scanning laptop  {percent:0}%";
+            title = $"Scanning laptop, {percent:0}%";
             sub = step;
-            bar = Form1.AccentLight;
+            bar = Form1.Brand;
             Invalidate();
         }
 
         public void SetDone(string text, bool ok)
         {
-            done = true;
             pct = 100;
             title = text;
             sub = "Click to view result";
-            bar = ok ? Color.FromArgb(52, 199, 89) : Color.FromArgb(239, 83, 80);
+            bar = ok ? Form1.Brand : Color.FromArgb(237, 85, 101);
             Invalidate();
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            if (Width <= 4 || Height <= 4) return;
             var g = e.Graphics;
-            Ui.Smooth(g);
-
-            var r = new Rectangle(S(2), S(4), Width - S(4) - 1, Height - S(8));
-            using (var path = Ui.Round(r, S(8)))
-            using (var fill = new SolidBrush(Color.FromArgb(30, 255, 255, 255)))
-                g.FillPath(fill, path);
-
-            int pad = S(12);
-            using var f1 = new Font("Segoe UI Semibold", 9f);
-            using var f2 = new Font("Segoe UI", 8f);
-            int h1 = TextRenderer.MeasureText(g, "Ag", f1).Height;
-            int h2 = TextRenderer.MeasureText(g, "Ag", f2).Height;
-            int top = r.Y + S(6);
-            TextRenderer.DrawText(g, title, f1, new Rectangle(r.X + pad, top, r.Width - pad * 2, h1), Color.White, Ui.Left);
-            TextRenderer.DrawText(g, sub, f2, new Rectangle(r.X + pad, top + h1, r.Width - pad * 2, h2), Color.FromArgb(185, 202, 226), Ui.Left);
-
-            // progress bar
-            int by = r.Bottom - S(9), bw = r.Width - pad * 2, bh = Math.Max(2, S(4));
-            using (var bg = new SolidBrush(Color.FromArgb(50, 255, 255, 255)))
-                g.FillRectangle(bg, r.X + pad, by, bw, bh);
-            using (var fg = new SolidBrush(bar))
-                g.FillRectangle(fg, r.X + pad, by, (int)(bw * Math.Min(100, Math.Max(0, pct)) / 100), bh);
-        }
-    }
-
-    /// <summary>Round avatar with an icon.</summary>
-    internal class CircleIcon : PaintControl
-    {
-        [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)] public string Glyph { get; set; } = "";
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            var g = e.Graphics;
-            Ui.Smooth(g);
             g.Clear(BackColor);
-            if (Width <= 2 || Height <= 2) return;
-            var r = new Rectangle(0, 0, Width - 1, Height - 1);
-            using (var b = new SolidBrush(Form1.AccentSoft)) g.FillEllipse(b, r);
-            using var f = new Font(Form1.IconFont, 17f);
-            TextRenderer.DrawText(g, Glyph, f, r, Form1.AccentLight, Ui.Center);
+            int pad = S(15), w = Width - pad * 2;
+            using var f1 = new Font("Segoe UI", 9f);
+            using var f2 = new Font("Segoe UI", 8.25f);
+            int h1 = TextRenderer.MeasureText(g, "Ag", f1).Height, h2 = TextRenderer.MeasureText(g, "Ag", f2).Height;
+            TextRenderer.DrawText(g, title, f1, new Rectangle(pad, S(7), w, h1), Color.White, Ui.Left);
+            TextRenderer.DrawText(g, sub, f2, new Rectangle(pad, S(7) + h1, w, h2), Form1.SideText, Ui.Left);
+            int bh = Math.Max(2, S(3));
+            using (var b = new SolidBrush(Form1.Side)) g.FillRectangle(b, 0, Height - bh, Width, bh);
+            using (var b = new SolidBrush(bar)) g.FillRectangle(b, 0, Height - bh, (int)(Width * Math.Min(100, Math.Max(0, pct)) / 100), bh);
         }
     }
 }

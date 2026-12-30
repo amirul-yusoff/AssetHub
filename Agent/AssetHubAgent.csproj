@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- AssetHubAgent.exe - background check-in, no window.
+       Built by build.bat with the SAME version as AssetHub.csproj. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>AssetHubAgent</AssemblyName>
+    <RootNamespace>AssetHubAgent</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Same server addresses and IsProduction switch as AssetHub -->
+    <Compile Include="..\ApiConfig.cs" Link="ApiConfig.cs" />
+    <Compile Include="..\AgentStatus.cs" Link="AgentStatus.cs" />
+  </ItemGroup>
+
+</Project>

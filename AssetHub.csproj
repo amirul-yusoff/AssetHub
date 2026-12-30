@@ -12,9 +12,16 @@
 
     <!-- App version: change ONLY this line for each release.
          Must match the version you register in JTKMS > Asset Hub. -->
-    <Version>2.7.0</Version>
+    <Version>2.9.5</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- AssetHubAgent.exe is a separate project - do not compile its code into AssetHub.exe -->
+    <Compile Remove="Agent\**" />
+    <EmbeddedResource Remove="Agent\**" />
+    <None Remove="Agent\**" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- The laptop check script, stored inside the exe -->

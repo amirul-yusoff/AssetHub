@@ -26,9 +26,17 @@ namespace AssetHub
         public const string ApiExternal = "http://jtkms-app.ddns.net:10089";    // outside office / site laptops
         public const string ApiLocal    = "http://jtkms";                       // DEV server (C:\dev\JTKMS)
 
+        // AssetHubAgent.exe uses https ONLY, because it runs as SYSTEM
+        public const string AgentInternal = "https://jtkms.ds.jatitinggi.com";     // office network
+        public const string AgentExternal = "https://jtkms-app.ddns.net:10079";    // outside office / site laptops
+        public static string[] AgentServers => IsProduction ? new[] { AgentInternal, AgentExternal } : new[] { ApiLocal };
+
         // ---------------- ENDPOINTS ----------------
         public const string PathStore        = "/api/asset-from-script/store";            // POST scan result
         public const string PathCheckVersion = "/asset-hub-api-assethub/check-version";  // GET ?version=x.x.x
+
+        public const string PathAgentCheckIn = "/asset-hub-agent/check-in";              // POST "Anything for me?"
+        public const string PathAgentResult  = "/asset-hub-agent/result";                // POST result of a command
 
         // ---------------- HELPERS ----------------
         public static string ModeName => IsProduction ? "PRODUCTION" : "LOCAL";

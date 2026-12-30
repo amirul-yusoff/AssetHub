@@ -18,6 +18,10 @@ if exist publish rmdir /s /q publish
 dotnet publish AssetHub.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
 if errorlevel 1 goto :fail
 
+REM ===== 2b. Publish the agent (same version) =====
+dotnet publish Agent\AssetHubAgent.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:Version=%VER% -o publish\agent
+if errorlevel 1 goto :fail
+
 REM ===== 3. Create installer with Inno Setup =====
 set "ISCC=%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"
 if not exist "%ISCC%" set "ISCC=%ProgramFiles%\Inno Setup 6\ISCC.exe"
