@@ -19,6 +19,8 @@ namespace AssetHub
     //  Dashboard  : This laptop (live), Laptop health (last scan), Recent activity
     //  Look       : flat, same colours as JTKMS web - see THEME
     //  Servers    : ApiConfig.cs  (IsProduction = false -> local dev server only)
+    //  Maintenance: Maintenance.cs (information) + Cleanup.cs (temp files)
+    //  Slow laptop: SlowPages.cs (Why Is It Slow?, Running Apps, Startup Apps, Largest Folders)
     //  Scan       : update_laptop_inventory.bat (v8) stored INSIDE this exe,
     //               run in "/auto /collect" mode -> JSON -> shown + sent to
     //               JTKMS (/api/asset-from-script/store), office URL first.
@@ -101,7 +103,7 @@ namespace AssetHub
         private NavButton navScan = new NavButton();
         private NavButton navActivity = new NavButton();
         private NavButton navAgent = new NavButton();
-        private NavButton navClean = new NavButton();
+        private NavButton navMaintenance = new NavButton();
         private Label lblVersion = new Label();
         private Panel contentHost = new Panel();
 
@@ -134,6 +136,11 @@ namespace AssetHub
         private Button btnSend = new Button();
         private Button btnClearTemp = new Button();
         private Button btnDiskCleanup = new Button();
+        private Button btnWinUpdate = new Button();
+        private Button btnCheckDisk = new Button();
+        private Button btnOptimize = new Button();
+        private FlowLayoutPanel maintenanceBar = new FlowLayoutPanel();
+        private CancellationTokenSource maintenanceStop = new CancellationTokenSource();   // cancelled when another page opens
 
         // Loading screen
         private Panel loadingPanel = new Panel();
@@ -324,7 +331,10 @@ namespace AssetHub
             SetupNav(navMyDevice,    "\uE7F8", "My Device",          () => ShowMyDevice());
             SetupNav(navScan,        "\uE721", "Scan Laptop",        async () => await ScanLaptop());
             SetupNav(navCheckUpdate, "\uE896", "Check for Updates",  async () => await CheckUpdate());
-            SetupNav(navClean,       "\uE74D", "Clean Up",           async () => await ShowCleanUp());
+            SetupNav(navSlow,        "\uE9D9", "Why Is It Slow?",    async () => await ShowSlowCheck());
+            SetupNav(navApps,        "\uE71D", "Running Apps",       async () => await ShowRunningApps());
+            SetupNav(navStartup,     "\uE7E8", "Startup Apps",       async () => await ShowStartupApps());
+            SetupNav(navMaintenance, "\uE90F", "Maintenance",        async () => await ShowMaintenance());
             SetupNav(navActivity,    "\uE81C", "Activity & History", () => ShowActivityPage());
             SetupNav(navAgent,       "\uE968", "Agent Status",       () => ShowAgentStatus());
 
@@ -353,7 +363,7 @@ namespace AssetHub
             sidebar.Controls.Add(scanIndicator);
             sidebar.Controls.Add(connection);
             sidebar.Controls.Add(lblVersion);
-            foreach (var n in new[] { navAgent, navActivity, navClean, navCheckUpdate, navScan, navMyDevice, navDashboard })
+            foreach (var n in new[] { navAgent, navActivity, navMaintenance, navStartup, navApps, navSlow, navCheckUpdate, navScan, navMyDevice, navDashboard })
                 sidebar.Controls.Add(n);
             sidebar.Controls.Add(brand);
         }
@@ -363,14 +373,14 @@ namespace AssetHub
             b.Glyph = glyph;
             b.Text = text;
             b.Dock = DockStyle.Top;
-            b.Height = P(40);
+            b.Height = P(36);
             b.BackColor = Side;
             b.Click += (s, e) => { if (!busy) onClick(); };
         }
 
         private void SetActiveMenu(NavButton? active)
         {
-            foreach (var n in new[] { navDashboard, navMyDevice, navCheckUpdate, navScan, navActivity, navAgent, navClean })
+            foreach (var n in new[] { navDashboard, navMyDevice, navCheckUpdate, navScan, navActivity, navAgent, navMaintenance, navSlow, navApps, navStartup })
                 n.Active = (n == active);
         }
 
@@ -602,6 +612,39 @@ namespace AssetHub
             return host;
         }
 
+        // Same look for every table
+        private void StyleGrid(DataGridView g)
+        {
+            g.Dock = DockStyle.Fill;
+            g.ReadOnly = true;
+            g.AllowUserToAddRows = false;
+            g.AllowUserToDeleteRows = false;
+            g.AllowUserToResizeRows = false;
+            g.RowHeadersVisible = false;
+            g.BackgroundColor = Color.White;
+            g.BorderStyle = BorderStyle.None;
+            g.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
+            g.GridColor = Divider;
+            g.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+            g.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+            g.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
+            g.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
+            g.DefaultCellStyle.Padding = Pd(6, 4, 6, 4);
+            g.DefaultCellStyle.Font = FBody;
+            g.DefaultCellStyle.SelectionBackColor = AccentSoft;
+            g.DefaultCellStyle.ForeColor = TextDark;
+            g.DefaultCellStyle.SelectionForeColor = TextDark;
+            g.EnableHeadersVisualStyles = false;
+            g.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
+            g.ColumnHeadersDefaultCellStyle.BackColor = HeadBg;
+            g.ColumnHeadersDefaultCellStyle.ForeColor = TextMuted;
+            g.ColumnHeadersDefaultCellStyle.SelectionBackColor = HeadBg;
+            g.ColumnHeadersDefaultCellStyle.Font = FBodyB;
+            g.ColumnHeadersDefaultCellStyle.Padding = Pd(6, 0, 6, 0);
+            g.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
+            g.ColumnHeadersHeight = P(32);
+        }
+
         // ---------- Table page ----------
         private void BuildPageView()
         {
@@ -625,34 +668,7 @@ namespace AssetHub
             lblScore.Font = new Font("Segoe UI Semibold", 11f);
             lblScore.Visible = false;
 
-            grid.Dock = DockStyle.Fill;
-            grid.ReadOnly = true;
-            grid.AllowUserToAddRows = false;
-            grid.AllowUserToDeleteRows = false;
-            grid.AllowUserToResizeRows = false;
-            grid.RowHeadersVisible = false;
-            grid.BackgroundColor = Color.White;
-            grid.BorderStyle = BorderStyle.None;
-            grid.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
-            grid.GridColor = Divider;
-            grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
-            grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
-            grid.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells;
-            grid.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
-            grid.DefaultCellStyle.Padding = Pd(6, 4, 6, 4);
-            grid.DefaultCellStyle.Font = FBody;
-            grid.DefaultCellStyle.SelectionBackColor = AccentSoft;
-            grid.DefaultCellStyle.ForeColor = TextDark;
-            grid.DefaultCellStyle.SelectionForeColor = TextDark;
-            grid.EnableHeadersVisualStyles = false;
-            grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
-            grid.ColumnHeadersDefaultCellStyle.BackColor = HeadBg;
-            grid.ColumnHeadersDefaultCellStyle.ForeColor = TextMuted;
-            grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = HeadBg;
-            grid.ColumnHeadersDefaultCellStyle.Font = FBodyB;
-            grid.ColumnHeadersDefaultCellStyle.Padding = Pd(6, 0, 6, 0);
-            grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
-            grid.ColumnHeadersHeight = P(32);
+            StyleGrid(grid);
             grid.Columns.Add("item", "Item");
             grid.Columns.Add("value", "Value");
             grid.Columns[0].FillWeight = 28;
@@ -683,21 +699,40 @@ namespace AssetHub
             bottomBar.Controls.Add(lblStatus);
             bottomBar.Controls.Add(btnSend);
 
-            // Clean Up page
-            SetupButton(btnDiskCleanup, "Open Disk Cleanup", 142, false, () => OpenDiskCleanup());
-            SetupButton(btnClearTemp,   "Clear Temp Files",  132, true,  async () => await ClearTemp());
-            var gap = new Panel { Dock = DockStyle.Right, Width = P(8) };
-            foreach (var b in new Control[] { btnDiskCleanup, gap, btnClearTemp })
+            // Maintenance page: buttons above the status line
+            maintenanceBar.Dock = DockStyle.Bottom;
+            maintenanceBar.Height = P(44);
+            maintenanceBar.Padding = Pd(0, 10, 0, 0);
+            maintenanceBar.WrapContents = true;    // second line of buttons when the window is small
+            maintenanceBar.SizeChanged += (s, e) => maintenanceBar.Height = Math.Max(P(44), maintenanceBar.GetPreferredSize(new Size(maintenanceBar.Width, 0)).Height);
+            maintenanceBar.BackColor = Color.White;
+            maintenanceBar.Visible = false;
+            SetupButton(btnClearTemp,   "Clear Temp Files", 124, true,  async () => await ClearTemp());
+            SetupButton(btnDiskCleanup, "Disk Cleanup",     104, false, () => OpenDiskCleanup());
+            SetupButton(btnWinUpdate,   "Windows Update",   122, false, () => OpenWindowsUpdate());
+            SetupButton(btnCheckDisk,   "Check Disk",        92, false, () => OpenCheckDisk());
+            SetupButton(btnOptimize,    "Optimize Drives",  120, false, () => OpenOptimizeDrives());
+            SetupButton(btnFindFolders, "Find Largest Folders", 146, false, async () => await ShowLargestFolders());
+            foreach (var b in new[] { btnClearTemp, btnFindFolders, btnDiskCleanup, btnWinUpdate, btnCheckDisk, btnOptimize })
             {
-                b.Dock = DockStyle.Right;
-                bottomBar.Controls.Add(b);
+                b.Margin = new Padding(0, 0, P(8), P(6));
+                maintenanceBar.Controls.Add(b);
             }
-            btnDiskCleanup.Visible = btnClearTemp.Visible = false;
+            tip.SetToolTip(btnClearTemp,   "Deletes old temporary files. Files in use, Documents, Desktop and Downloads are not touched.");
+            tip.SetToolTip(btnDiskCleanup, "Opens the Windows tool. Check the Recycle Bin before you tick it.");
+            tip.SetToolTip(btnWinUpdate,   "Opens Windows Update in Settings.");
+            tip.SetToolTip(btnCheckDisk,   "Checks the drive for errors (administrator password needed).");
+            tip.SetToolTip(btnOptimize,    "TRIM for SSD, defragment for HDD (administrator password needed).");
+
+            tip.SetToolTip(btnFindFolders, "Reads the whole drive and lists the biggest folders. Nothing is deleted.");
 
             BuildLoadingPanel();
+            BuildSlowPages();
 
             mainPanel.Controls.Add(grid);
+            foreach (var g in new[] { appsGrid, startupGrid, foldersGrid }) mainPanel.Controls.Add(g);
             mainPanel.Controls.Add(loadingPanel);
+            foreach (var bar in new[] { maintenanceBar, slowBar, appsBar, startupBar, foldersBar }) mainPanel.Controls.Add(bar);
             mainPanel.Controls.Add(bottomBar);
             mainPanel.Controls.Add(lblScore);
             mainPanel.Controls.Add(lblMainTitle);
@@ -845,6 +880,7 @@ namespace AssetHub
         // =====================================================================
         private void ShowPage(string title, NavButton? nav, string page = "")
         {
+            maintenanceStop.Cancel();   // stop the Maintenance checks when the user leaves that page
             currentPage = page != "" ? page : title;
             dashboardView.Visible = false;
             pageCard.Visible = true;
@@ -853,7 +889,8 @@ namespace AssetHub
             ResetGridHeaders();
             lblScore.Visible = false;
             btnSend.Visible = false;
-            btnClearTemp.Visible = btnDiskCleanup.Visible = false;
+            maintenanceBar.Visible = false;
+            HideSlowPages();
             grid.Rows.Clear();
             loadingPanel.Visible = false;
             grid.Visible = true;
@@ -883,6 +920,7 @@ namespace AssetHub
 
         private void ShowDashboard()
         {
+            maintenanceStop.Cancel();
             currentPage = "dashboard";
             pageCard.Visible = false;
             dashboardView.Visible = true;
@@ -921,30 +959,98 @@ namespace AssetHub
         }
 
         // =====================================================================
-        //  MENU: CLEAN UP
+        //  MENU: MAINTENANCE   (information: Maintenance.cs, temp files: Cleanup.cs)
+        //  The page opens first, then each line is filled in. The user can go to
+        //  another page at any time: that stops the checks (maintenanceStop).
         // =====================================================================
-        private async Task ShowCleanUp(string message = "")
+        private async Task ShowMaintenance(string message = "")
         {
-            ShowPage("Clean Up", navClean, "clean");
-            SetBusy(true);
-            SetStatus("Checking temporary files...", TextMuted);
+            ShowPage("Maintenance", navMaintenance, "maintenance");
+            maintenanceStop = new CancellationTokenSource();
+            CancellationToken stop = maintenanceStop.Token;
+
+            btnClearTemp.Enabled = false;
+            btnOptimize.Enabled = true;
+            maintenanceBar.Visible = true;
+
+            const string wait = "Checking...";
+            var drive = new DriveInfo(Maintenance.SystemDrive + "\\");
+            double freePct = drive.AvailableFreeSpace * 100.0 / drive.TotalSize;
+            var rowSpace = AddLine("Free space", $"{Cleanup.Size(drive.AvailableFreeSpace)} free of {Cleanup.Size(drive.TotalSize)} ({freePct:0}%)");
+            if (freePct < 15) Warn(rowSpace);
+
+            var rowHealth = AddLine("Disk health", wait);
+            bool restart = Maintenance.RestartNeeded();
+            var rowUpdate = AddLine("Windows Update", (restart ? "Restart needed to finish installing updates. " : "") + LastUpdateText());
+            if (restart) Warn(rowUpdate);
+
+            var rowTemp = AddLine("Temporary files", wait);
+            var rowBin = AddLine("Recycle Bin", wait);
+            var folders = Maintenance.UserFolders();
+            var rowFolders = folders.Select(f => AddLine(f.Name, wait)).ToList();
+            var rowOther = AddLine("Other folders", wait);
+            long pageFile = Maintenance.PageFileSize();
+            if (pageFile > 0) AddLine("Windows page file", $"{Cleanup.Size(pageFile)}   Do not delete. It grows when RAM is full, a restart can make it smaller.");
+
+            SetStatus(message != "" ? message : "Checking this laptop...", message != "" ? OkGreen : TextMuted);
+
             try
             {
-                Cleanup found = await Task.Run(() => Cleanup.Run(Cleanup.TempFolder, false));
-
-                grid.Rows.Add("Free space", DriveText());
-                grid.Rows.Add("Temporary files", found.Files == 0
-                    ? "Nothing to clear"
-                    : $"{Cleanup.Size(found.Bytes)} in {found.Files:N0} files can be deleted");
-                grid.Rows.Add("Clear Temp Files", $"Deletes temporary files older than {Cleanup.MinAgeDays} days. Files in use, Documents, Desktop and Downloads are not touched.");
-                grid.Rows.Add("Open Disk Cleanup", "Opens the Windows tool. You choose what to delete there. Check the Recycle Bin before you tick it.");
-
+                Cleanup found = await Task.Run(() => Cleanup.Run(Cleanup.TempFolder, false), stop);
+                if (stop.IsCancellationRequested) return;
+                SetLine(rowTemp, found.Files == 0
+                    ? $"Nothing older than {Cleanup.MinAgeDays} days to clear"
+                    : $"{Cleanup.Size(found.Bytes)} in {found.Files:N0} files older than {Cleanup.MinAgeDays} days can be deleted");
                 btnClearTemp.Enabled = found.Files > 0;
-                btnClearTemp.Visible = btnDiskCleanup.Visible = true;
-                SetStatus(message, OkGreen);
+
+                long bin = await Task.Run(Maintenance.RecycleBinSize, stop);
+                if (stop.IsCancellationRequested) return;
+                SetLine(rowBin, bin < 0 ? "Could not be read" : Cleanup.Size(bin));
+
+                var health = await Maintenance.DiskHealth(stop);
+                if (stop.IsCancellationRequested) return;
+                SetLine(rowHealth, health.Text + (health.Ok == false ? Environment.NewLine + "Back up this laptop now and inform ICT." : ""));
+                if (health.Ok == false)
+                {
+                    Warn(rowHealth);
+                    btnOptimize.Enabled = false;   // do not put extra work on a failing disk
+                }
+
+                long listed = Math.Max(0, bin) + pageFile;
+                for (int i = 0; i < folders.Count; i++)
+                {
+                    string path = folders[i].Path;
+                    long size = await Task.Run(() => Maintenance.FolderSize(path, folders.Select(f => f.Path), stop), stop);
+                    if (stop.IsCancellationRequested) return;
+                    SetLine(rowFolders[i], $"{Cleanup.Size(size)}   {path}" + (folders[i].Name == "Outlook cache" ? Maintenance.OutlookFiles(path) : ""));
+                    if (path.StartsWith(Maintenance.SystemDrive, StringComparison.OrdinalIgnoreCase)) listed += size;
+                }
+                long other = Math.Max(0, drive.TotalSize - drive.TotalFreeSpace - listed);
+                SetLine(rowOther, $"{Cleanup.Size(other)}   Windows, apps and folders not in this list. Click Find Largest Folders.");
+                if (freePct < 15 && other > listed) Warn(rowOther);
+                if (message == "") SetStatus("Folder sizes are for information only. Nothing is deleted from them.", TextMuted);
             }
-            catch (Exception ex) { SetStatus("Could not check temporary files: " + ex.Message, ErrRed); }
-            finally { SetBusy(false); }
+            catch (OperationCanceledException) { }   // user opened another page
+            catch (Exception ex) { if (!stop.IsCancellationRequested) SetStatus("Could not finish the check: " + ex.Message, ErrRed); }
+        }
+
+        private DataGridViewRow AddLine(string item, string value) => grid.Rows[grid.Rows.Add(item, value)];
+        private static void SetLine(DataGridViewRow row, string value) => row.Cells[1].Value = value;
+        private static void Warn(DataGridViewRow row)
+        {
+            row.Cells[1].Style.ForeColor = row.Cells[1].Style.SelectionForeColor = WarnOrange;
+        }
+
+        private string LastUpdateText()
+        {
+            if (lastJson == null) return "Scan the laptop to see the last update";
+            try
+            {
+                using var doc = JsonDocument.Parse(lastJson);
+                doc.RootElement.TryGetProperty("health_detail", out JsonElement det);
+                return DateTime.TryParse(Val(det, "last_update"), out DateTime at) ? $"Last update {at:dd MMM yyyy} (from the last scan)" : "Last update unknown";
+            }
+            catch { return "Last update unknown"; }
         }
 
         private async Task ClearTemp()
@@ -952,6 +1058,7 @@ namespace AssetHub
             if (MessageBox.Show($"Delete temporary files older than {Cleanup.MinAgeDays} days?\n\nThey do not go to the Recycle Bin, so this cannot be undone.",
                     "Clear Temp Files", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
 
+            maintenanceStop.Cancel();
             btnClearTemp.Enabled = false;
             SetBusy(true);
             SetStatus("Deleting temporary files...", TextMuted);
@@ -964,29 +1071,54 @@ namespace AssetHub
             }
             catch (Exception ex) { AddActivity("err", "Clear temp files failed: " + Shorten(ex.Message, 80)); }
             finally { SetBusy(false); }
-            await ShowCleanUp(result);
+            await ShowMaintenance(result);
         }
 
         // Windows Disk Cleanup. If this Windows no longer has it: Settings > Storage.
         private void OpenDiskCleanup()
         {
-            try
-            {
-                string tool = Path.Combine(Environment.SystemDirectory, "cleanmgr.exe");
-                string drive = (Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\").TrimEnd('\\');
-                Process.Start(File.Exists(tool)
-                    ? new ProcessStartInfo(tool, "/d " + drive) { UseShellExecute = true }
-                    : new ProcessStartInfo("ms-settings:storagesense") { UseShellExecute = true });
-                AddActivity("info", "Windows Disk Cleanup opened");
-                SetStatus("Windows Disk Cleanup is opening...", TextMuted);
-            }
-            catch (Exception ex) { SetStatus("Could not open Disk Cleanup: " + ex.Message, ErrRed); }
+            string tool = Path.Combine(Environment.SystemDirectory, "cleanmgr.exe");
+            OpenTool("Windows Disk Cleanup", File.Exists(tool)
+                ? new ProcessStartInfo(tool, "/d " + Maintenance.SystemDrive)
+                : new ProcessStartInfo("ms-settings:storagesense"));
         }
 
-        private static string DriveText()
+        private void OpenWindowsUpdate() => OpenTool("Windows Update", new ProcessStartInfo("ms-settings:windowsupdate"));
+
+        // Scan only: finds errors, does not lock the drive and needs no restart. Repair (/f, /r) is for ICT.
+        // "/c ... pause" closes the window at the end, so no administrator window stays open on the laptop.
+        private void OpenCheckDisk()
         {
-            var d = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\");
-            return $"{Cleanup.Size(d.AvailableFreeSpace)} free of {Cleanup.Size(d.TotalSize)}";
+            if (!AskAdmin("Check Disk", $"This checks drive {Maintenance.SystemDrive} for errors. It only scans, it does not repair.\nYou can keep working while it runs.")) return;
+            OpenTool("Check Disk", new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
+                $"/d /c \"chkdsk {Maintenance.SystemDrive} /scan & pause\"") { Verb = "runas" });
+        }
+
+        // Windows chooses the right job itself: TRIM for SSD, defragment for HDD
+        private void OpenOptimizeDrives()
+        {
+            if (!AskAdmin("Optimize Drives", "This opens the Windows tool. It can help an HDD run faster, but it does not free up space.\nWindows normally does this automatically. Connect the charger first.")) return;
+            OpenTool("Optimize Drives", new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "dfrgui.exe")) { Verb = "runas" });
+        }
+
+        private static bool AskAdmin(string title, string text)
+            => MessageBox.Show(text + "\n\nWindows will ask for an administrator password. Continue?", title,
+                   MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+
+        private void OpenTool(string name, ProcessStartInfo psi)
+        {
+            try
+            {
+                psi.UseShellExecute = true;
+                Process.Start(psi)?.Dispose();
+                AddActivity("info", name + " opened");
+                SetStatus(name + " is opening...", TextMuted);
+            }
+            catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)   // "No" on the administrator question
+            {
+                SetStatus(name + " was cancelled.", TextMuted);
+            }
+            catch (Exception ex) { SetStatus($"Could not open {name}: {ex.Message}", ErrRed); }
         }
 
         // What happened at the last background check-in (file written by AssetHubAgent.exe)
@@ -1094,7 +1226,10 @@ namespace AssetHub
 
             string av = Val(det, "antivirus");
             bool? avOk = av == "" ? null : !Regex.IsMatch(av, @"none|not found|disabled|off", RegexOptions.IgnoreCase);
-            SetCheck("antivirus", avOk == null ? "Unknown" : avOk == true ? av : "Not active", avOk);
+            bool kaspersky = avOk == true && av.Contains("Kaspersky", StringComparison.OrdinalIgnoreCase);
+            string avVersion = kaspersky ? DeviceInfo.KasperskyVersion() : "";
+            SetCheck("antivirus", avOk == null ? "Unknown" : avOk == false ? "Not active" : kaspersky ? ("Kaspersky " + avVersion).Trim() : av, avOk);
+            if (kaspersky) tip.SetToolTip(healthValues["antivirus"], av + (avVersion != "" ? $"{Environment.NewLine}Version {avVersion}" : ""));   // full name on hover
 
             double? free = Num(Val(det, "disk_free_pct"));
             SetCheck("disk", free == null ? "Unknown" : free >= 15 ? $"{free:0}% free" : $"Almost full, {free:0}% free", free == null ? null : free >= 15);
@@ -1343,6 +1478,9 @@ namespace AssetHub
             grid.Rows.Clear();
             foreach (var f in MainFields)   grid.Rows.Add(f.Label, Val(root, f.Key));
             foreach (var f in DetailFields) grid.Rows.Add(f.Label, Val(detail, f.Key));
+            string kes = DeviceInfo.KasperskyVersion(), agent = DeviceInfo.KasperskyVersion(networkAgent: true);
+            grid.Rows.Add("Kaspersky Version", kes != "" ? kes : "Not found");
+            grid.Rows.Add("Kaspersky Network Agent", agent != "" ? agent : "Not found");
             grid.Rows.Add("Recommendations", Val(root, "device_comment").Replace(" | ", Environment.NewLine));
 
             int.TryParse(Val(root, "device_score"), out int score);
@@ -1893,6 +2031,77 @@ namespace AssetHub
         {
             try { return Registry.LocalMachine.OpenSubKey(path)?.GetValue(name)?.ToString()?.Trim() ?? ""; }
             catch { return ""; }
+        }
+
+        // Version of the installed Kaspersky (or its Network Agent).
+        // Windows' list of installed apps can hold Kaspersky's INTERNAL number (11.27.6.536) and not the one
+        // shown in the Kaspersky window (14.2.0.536). Both end with the same build number, see KesVersion().
+        public static string KasperskyVersion(bool networkAgent = false)
+        {
+            foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+            {
+                try
+                {
+                    using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
+                    using var apps = root.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall");
+                    if (apps == null) continue;
+                    foreach (string id in apps.GetSubKeyNames())
+                    {
+                        try
+                        {
+                            using var app = apps.OpenSubKey(id);
+                            string Read(string value) => app?.GetValue(value)?.ToString()?.Trim() ?? "";
+                            string listed = Read("DisplayVersion");
+                            if (listed == "" || !IsKaspersky(Read("DisplayName"), networkAgent)) continue;
+                            if (networkAgent) return listed;
+
+                            var folders = KesFolders();
+                            folders.Insert(0, Path.GetFileName(Path.TrimEndingDirectorySeparator(Read("InstallLocation"))));
+                            return KesVersion(listed, folders, Read("HelpLink") + " " + Read("URLInfoAbout") + " " + Read("URLUpdateInfo"));
+                        }
+                        catch { }   // no permission for this one
+                    }
+                }
+                catch { }
+            }
+            return "";
+        }
+
+        // Program folders such as "KES.14.2.0" that really contain the program (old ones can be left behind)
+        private static List<string> KesFolders()
+        {
+            var found = new List<string>();
+            foreach (var pf in new[] { Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.ProgramFiles })
+            {
+                try
+                {
+                    var lab = new DirectoryInfo(Path.Combine(Environment.GetFolderPath(pf), "Kaspersky Lab"));
+                    if (lab.Exists)
+                        found.AddRange(lab.GetDirectories("KES*").Where(d => File.Exists(Path.Combine(d.FullName, "avp.exe"))).Select(d => d.Name));
+                }
+                catch { }
+            }
+            return found.OrderByDescending(n => Version.TryParse(Regex.Match(n, @"\d+(\.\d+)+").Value, out Version? v) ? v : new Version(0, 0)).ToList();
+        }
+
+        // "KES.14.2.0" + build 536 = 14.2.0.536. Otherwise the version in Kaspersky's own support link.
+        // "" when neither is found: no number is better than the internal one.
+        internal static string KesVersion(string listed, IEnumerable<string> folders, string links)
+        {
+            string build = listed.Split('.').Last();
+            foreach (string folder in folders)
+            {
+                var m = Regex.Match(folder ?? "", @"^KES\.?(\d+\.\d+\.\d+)$", RegexOptions.IgnoreCase);
+                if (m.Success) return m.Groups[1].Value + "." + build;
+            }
+            return Regex.Match(links, @"[?&]version=(\d+(?:\.\d+){3})").Groups[1].Value;
+        }
+
+        internal static bool IsKaspersky(string name, bool networkAgent)
+        {
+            bool Has(string s) => name.Contains(s, StringComparison.OrdinalIgnoreCase);
+            if (!Has("Kaspersky")) return false;
+            return networkAgent ? Has("Network Agent") : Has("Endpoint Security") && !Has("Module") && !Has("Plug-in") && !Has("Plugin");
         }
 
         public static DeviceInfo Read()

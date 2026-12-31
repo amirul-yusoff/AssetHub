@@ -1,7 +1,7 @@
 namespace AssetHub
 {
     // =====================================================================
-    //  Cleanup.cs  -  temporary files of the logged-in user (Clean Up page)
+    //  Cleanup.cs  -  temporary files of the logged-in user (Maintenance page)
     //
     //  Only this folder:  C:\Users\<user>\AppData\Local\Temp
     //  Only OLD files  :  not created or changed in the last MinAgeDays days
